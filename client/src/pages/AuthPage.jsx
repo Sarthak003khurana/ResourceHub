@@ -8,7 +8,7 @@
 // - Point 46: Authentication UI & Firebase Google Sign-In
 // ============================================
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useNavigate, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
@@ -28,6 +28,7 @@ export default function AuthPage() {
     role: 'student',
   });
   const [loading, setLoading] = useState(false);
+  const inFlightRef = useRef(false);
 
   // If already logged in, redirect to dashboard
   if (isAuthenticated) {
@@ -40,6 +41,8 @@ export default function AuthPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading || inFlightRef.current) return;
+    inFlightRef.current = true;
     setLoading(true);
 
     try {
@@ -59,11 +62,14 @@ export default function AuthPage() {
     } catch (err) {
       error(err.message || 'Authentication failed. Please check your credentials.');
     } finally {
+      inFlightRef.current = false;
       setLoading(false);
     }
   };
 
   const handleGoogleLogin = async () => {
+    if (loading || inFlightRef.current) return;
+    inFlightRef.current = true;
     setLoading(true);
     try {
       const res = await loginWithGoogle();
@@ -72,12 +78,13 @@ export default function AuthPage() {
     } catch (err) {
       error(err.message || 'Google sign-in failed');
     } finally {
+      inFlightRef.current = false;
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-indigo-50/50 via-white to-purple-50/50 dark:from-slate-950 dark:via-slate-900 dark:to-indigo-950/20">
+    <div className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-indigo-50/70 via-white/80 to-purple-50/70 dark:from-transparent dark:via-transparent dark:to-transparent">
       {/* Theme Toggle Top Right */}
       <button
         type="button"
@@ -88,7 +95,7 @@ export default function AuthPage() {
         {isDark ? '☀️' : '🌙'}
       </button>
 
-      <div className="w-full max-w-md bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-3xl p-8 sm:p-10 shadow-[0_25px_60px_rgba(70,72,212,0.12)] border border-white dark:border-slate-800">
+      <div className="w-full max-w-md rh-glass-panel rounded-3xl p-8 sm:p-10 shadow-[0_25px_60px_rgba(70,72,212,0.12)]">
         {/* Brand Icon & Title */}
         <div className="text-center mb-8">
           <div className="w-16 h-16 rounded-3xl bg-gradient-to-br from-[#4648d4] to-[#8127cf] text-white text-3xl flex items-center justify-center mx-auto mb-4 shadow-lg shadow-indigo-500/25">
@@ -184,6 +191,7 @@ export default function AuthPage() {
               value={formData.password}
               onChange={handleChange}
               placeholder="••••••••"
+              minLength={mode === 'register' ? 8 : undefined}
               required
               className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
@@ -202,8 +210,6 @@ export default function AuthPage() {
               >
                 <option value="student">Student</option>
                 <option value="faculty">Faculty Member</option>
-                <option value="lab_manager">Lab Manager</option>
-                <option value="admin">Administrator</option>
               </select>
             </div>
           )}

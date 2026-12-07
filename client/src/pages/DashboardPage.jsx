@@ -27,6 +27,7 @@ export default function DashboardPage() {
   const [reservations, setReservations] = useState([]);
   const [fines, setFines] = useState([]);
   const [waitlist, setWaitlist] = useState([]);
+  const [unavailable, setUnavailable] = useState({ reservations: false, fines: false, waitlist: false });
 
   // Return modal state
   const [selectedReservation, setSelectedReservation] = useState(null);
@@ -35,15 +36,35 @@ export default function DashboardPage() {
   const fetchDashboardData = useCallback(async () => {
     try {
       setLoading(true);
-      const [resData, finesData, waitlistData] = await Promise.all([
+      const [resRes, finesRes, waitlistRes] = await Promise.allSettled([
         API.get('/api/reservations'),
-        API.get('/api/fines').catch(() => []),
-        API.get('/api/waitlist').catch(() => [])
+        API.get('/api/fines'),
+        API.get('/api/waitlist')
       ]);
 
-      setReservations(Array.isArray(resData) ? resData : resData?.reservations || []);
-      setFines(Array.isArray(finesData) ? finesData : finesData?.fines || []);
-      setWaitlist(Array.isArray(waitlistData) ? waitlistData : waitlistData?.waitlist || []);
+      const nextUnavailable = {
+        reservations: resRes.status === 'rejected',
+        fines: finesRes.status === 'rejected',
+        waitlist: waitlistRes.status === 'rejected'
+      };
+      setUnavailable(nextUnavailable);
+
+      if (resRes.status === 'fulfilled') {
+        const resData = resRes.value;
+        setReservations(Array.isArray(resData) ? resData : resData?.reservations || []);
+      }
+      if (finesRes.status === 'fulfilled') {
+        const finesData = finesRes.value;
+        setFines(Array.isArray(finesData) ? finesData : finesData?.fines || []);
+      }
+      if (waitlistRes.status === 'fulfilled') {
+        const waitlistData = waitlistRes.value;
+        setWaitlist(Array.isArray(waitlistData) ? waitlistData : waitlistData?.waitlist || []);
+      }
+
+      if (nextUnavailable.reservations && nextUnavailable.fines && nextUnavailable.waitlist) {
+        error('Dashboard services are temporarily unavailable while database sync completes.');
+      }
     } catch (err) {
       error(err.message || 'Failed to load dashboard data');
     } finally {
@@ -78,7 +99,7 @@ export default function DashboardPage() {
   return (
     <div className="space-y-8 animate-fade-in">
       {/* Welcome Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-gradient-to-r from-indigo-900 via-indigo-800 to-purple-900 text-white rounded-3xl p-6 sm:p-8 shadow-xl">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rh-glass-banner bg-gradient-to-r from-[#1a0d30] via-[#2b1256] to-[#4c1d95] text-white rounded-3xl p-6 sm:p-8 shadow-xl">
         <div>
           <span className="text-xs uppercase tracking-widest font-bold text-indigo-300">
             Welcome Back
@@ -110,7 +131,7 @@ export default function DashboardPage() {
       {/* Metric Stat Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Active Loans */}
-        <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-100 dark:border-slate-800 shadow-[0_10px_30px_rgba(70,72,212,0.05)]">
+        <div className="rh-glass-panel rounded-3xl p-5 shadow-[0_10px_30px_rgba(70,72,212,0.05)]">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
               Active Borrows
@@ -120,13 +141,15 @@ export default function DashboardPage() {
             </div>
           </div>
           <p className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-slate-100 mt-3">
-            {activeBorrows.length}
+            {unavailable.reservations ? 'Unavailable' : activeBorrows.length}
           </p>
-          <p className="text-[11px] text-slate-400 mt-1">Currently in your possession</p>
+          <p className="text-[11px] text-slate-400 mt-1">
+            {unavailable.reservations ? 'Sync pending' : 'Currently in your possession'}
+          </p>
         </div>
 
         {/* Overdue */}
-        <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-100 dark:border-slate-800 shadow-[0_10px_30px_rgba(70,72,212,0.05)]">
+        <div className="rh-glass-panel rounded-3xl p-5 shadow-[0_10px_30px_rgba(70,72,212,0.05)]">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
               Overdue Items
@@ -142,7 +165,7 @@ export default function DashboardPage() {
         </div>
 
         {/* Waitlist Position */}
-        <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-100 dark:border-slate-800 shadow-[0_10px_30px_rgba(70,72,212,0.05)]">
+        <div className="rh-glass-panel rounded-3xl p-5 shadow-[0_10px_30px_rgba(70,72,212,0.05)]">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
               Waitlist Queues
@@ -152,13 +175,15 @@ export default function DashboardPage() {
             </div>
           </div>
           <p className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-slate-100 mt-3">
-            {waitlist.length}
+            {unavailable.waitlist ? 'Unavailable' : waitlist.length}
           </p>
-          <p className="text-[11px] text-slate-400 mt-1">Queued for availability</p>
+          <p className="text-[11px] text-slate-400 mt-1">
+            {unavailable.waitlist ? 'Sync pending' : 'Queued for availability'}
+          </p>
         </div>
 
         {/* Unpaid Fines */}
-        <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-100 dark:border-slate-800 shadow-[0_10px_30px_rgba(70,72,212,0.05)]">
+        <div className="rh-glass-panel rounded-3xl p-5 shadow-[0_10px_30px_rgba(70,72,212,0.05)]">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
               Outstanding Fines
@@ -168,10 +193,12 @@ export default function DashboardPage() {
             </div>
           </div>
           <p className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-slate-100 mt-3">
-            ${unpaidFinesTotal.toFixed(2)}
+            {unavailable.fines ? 'Unavailable' : `$${unpaidFinesTotal.toFixed(2)}`}
           </p>
           <p className="text-[11px] text-slate-400 mt-1">
-            {unpaidFinesTotal > 0 ? (
+            {unavailable.fines ? (
+              'Sync pending — fines service temporarily unavailable'
+            ) : unpaidFinesTotal > 0 ? (
               <Link to="/fines" className="text-indigo-600 hover:underline font-semibold">
                 Pay online &rarr;
               </Link>
@@ -183,7 +210,7 @@ export default function DashboardPage() {
       </div>
 
       {/* Active Borrowed Items Section */}
-      <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 border border-slate-100 dark:border-slate-800 shadow-sm">
+      <div className="rh-glass-panel rounded-3xl p-6 sm:p-8 shadow-sm">
         <div className="flex items-center justify-between mb-6">
           <div>
             <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">

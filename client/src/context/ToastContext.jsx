@@ -19,8 +19,14 @@ export function ToastProvider({ children }) {
   }, []);
 
   const showToast = useCallback((message, type = 'info', duration = 4000) => {
+    const cleanMsg = String(message || '').trim();
     const id = Date.now() + Math.random().toString(36).substring(2, 9);
-    setToasts((prev) => [...prev, { id, message, type }]);
+    setToasts((prev) => {
+      if (prev.some((t) => t.type === type && t.message === cleanMsg)) {
+        return prev;
+      }
+      return [...prev, { id, message: cleanMsg, type }];
+    });
 
     if (duration > 0) {
       setTimeout(() => {

@@ -13,28 +13,64 @@ import { Storage } from '../utils/storage.js';
 
 const AuthContext = createContext(null);
 
+function isTokenExpired(token) {
+  if (!token || typeof token !== 'string') return true;
+  const parts = token.split('.');
+  if (parts.length !== 3) return true;
+
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const payload = JSON.parse(atob(padded));
+    if (typeof payload.exp === 'number' && payload.exp * 1000 <= Date.now()) {
+      return true;
+    }
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+function getInitialSession() {
+  const storedUser = Storage.get('user', null);
+  const storedToken = Storage.get('token', null);
+
+  if (!storedUser || !storedToken || isTokenExpired(storedToken)) {
+    Storage.remove('token');
+    Storage.remove('user');
+    return { user: null, token: null };
+  }
+
+  return { user: storedUser, token: storedToken };
+}
+
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => Storage.get('user', null));
-  const [token, setToken] = useState(() => Storage.get('token', null));
+  const initialSession = getInitialSession();
+  const [user, setUser] = useState(initialSession.user);
+  const [token, setToken] = useState(initialSession.token);
   const [loading, setLoading] = useState(true);
 
-  // Initialize and verify session on load
+  // Initialize, verify session on load, and listen for 401 unauthorized events
   useEffect(() => {
     try {
-      const storedUser = Storage.get('user', null);
-      const storedToken = Storage.get('token', null);
-      if (storedUser && storedToken) {
-        setUser(storedUser);
-        setToken(storedToken);
-      } else {
-        setUser(null);
-        setToken(null);
-      }
+      const { user: validUser, token: validToken } = getInitialSession();
+      setUser(validUser);
+      setToken(validToken);
     } catch (err) {
       console.error('Failed to load user session:', err);
+      setUser(null);
+      setToken(null);
     } finally {
       setLoading(false);
     }
+
+    const handleUnauthorized = () => {
+      setUser(null);
+      setToken(null);
+    };
+
+    window.addEventListener('auth:unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('auth:unauthorized', handleUnauthorized);
   }, []);
 
   const login = async (email, password) => {

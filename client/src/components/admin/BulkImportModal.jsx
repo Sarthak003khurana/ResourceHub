@@ -88,7 +88,8 @@ export default function BulkImportModal({ isOpen, onClose, onSuccess }) {
           headers: { 'Content-Type': 'multipart/form-data' },
         });
 
-        success(`Uploaded "${selectedFile.name}" and created ${res.data?.importedCount || 'all'} resources!`);
+        const count = res?.importedCount ?? res?.data?.importedCount ?? 0;
+        success(`Uploaded "${selectedFile.name}" and imported ${count} resources!`);
         onSuccess?.();
         onClose();
         return;

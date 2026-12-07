@@ -1,6 +1,7 @@
 import React from 'react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useTheme } from '../../hooks/useTheme.js';
+import NotificationBell from '../notifications/NotificationBell.jsx';
 
 export default function Navbar({ onOpenMobile }) {
   const { user } = useAuth();
@@ -25,9 +26,12 @@ export default function Navbar({ onOpenMobile }) {
       </div>
 
       <div className="flex items-center gap-2">
+        <NotificationBell align="right" />
         <button
           type="button"
           onClick={toggleTheme}
+          aria-label="Toggle dark mode"
+          title="Toggle Theme"
           className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-sm"
         >
           {isDark ? '☀️' : '🌙'}

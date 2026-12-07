@@ -52,7 +52,23 @@ apiClient.interceptors.response.use(
 
     // Handle session expiration (401)
     if (error.response?.status === 401) {
-      console.warn('Session expired or unauthorized request. Clearing session.');
+      const requestUrl = error.config?.url || '';
+      const isPublicAuthAttempt =
+        requestUrl.includes('/api/auth/login') ||
+        requestUrl.includes('/api/auth/register') ||
+        requestUrl.includes('/api/auth/google');
+      const isWrongCurrentPassword =
+        requestUrl.includes('/api/auth/change-password') &&
+        customMessage === 'Current password is incorrect';
+
+      if (!isPublicAuthAttempt && !isWrongCurrentPassword) {
+        console.warn('Session expired or unauthorized request. Clearing session.');
+        Storage.remove('token');
+        Storage.remove('user');
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('auth:unauthorized'));
+        }
+      }
     }
 
     return Promise.reject(enhancedError);

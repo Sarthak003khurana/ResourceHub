@@ -14,6 +14,7 @@ import { API } from '../services/api.js';
 import { useToast } from '../context/ToastContext.jsx';
 import { SessionStorage } from '../utils/storage.js';
 import ItemCard from '../components/catalog/ItemCard.jsx';
+import BarcodeScanModal from '../components/catalog/BarcodeScanModal.jsx';
 import LoadingSpinner from '../components/common/LoadingSpinner.jsx';
 import EmptyState from '../components/common/EmptyState.jsx';
 
@@ -25,6 +26,7 @@ export default function CatalogPage() {
   const [loading, setLoading] = useState(true);
   const [actionLoadingId, setActionLoadingId] = useState(null);
   const [exporting, setExporting] = useState(false);
+  const [scanModalOpen, setScanModalOpen] = useState(false);
 
   // Filters initialized from SessionStorage (Syllabus Point 29-30 & Lab 3)
   const [search, setSearch] = useState(() => SessionStorage.get('rh_catalog_search', ''));
@@ -142,7 +144,10 @@ export default function CatalogPage() {
       const response = await API.client.get('/api/items/export/csv', {
         responseType: 'blob'
       });
-      const blob = new Blob([response.data], { type: 'text/csv;charset=utf-8;' });
+      const blob =
+        response instanceof Blob
+          ? response
+          : new Blob([response], { type: 'text/csv;charset=utf-8;' });
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
@@ -172,6 +177,13 @@ export default function CatalogPage() {
           </p>
         </div>
         <div className="flex items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setScanModalOpen(true)}
+            className="text-xs font-semibold px-4 py-2 rounded-2xl bg-indigo-600 text-white hover:bg-indigo-700 transition-colors shadow-sm"
+          >
+            📷 Scan Barcode
+          </button>
           <button
             type="button"
             disabled={exporting}
@@ -280,6 +292,12 @@ export default function CatalogPage() {
           ))}
         </div>
       )}
+
+      <BarcodeScanModal
+        isOpen={scanModalOpen}
+        onClose={() => setScanModalOpen(false)}
+        onBorrowSuccess={fetchItems}
+      />
     </div>
   );
 }

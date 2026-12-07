@@ -71,6 +71,10 @@ export default function TimelinePage() {
 
   // Compute status for an item on a particular day
   const getDayStatus = (item, day) => {
+    if (item.status === 'maintenance') {
+      return 'maintenance';
+    }
+
     const dayTime = day.getTime();
 
     // Check existing reservations for this item
@@ -199,7 +203,10 @@ export default function TimelinePage() {
                         let cellClass = 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/30 cursor-pointer border border-emerald-500/30';
                         let label = '✓';
 
-                        if (status === 'mine') {
+                        if (status === 'maintenance') {
+                          cellClass = 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 cursor-not-allowed';
+                          label = 'MAINT';
+                        } else if (status === 'mine') {
                           cellClass = 'bg-indigo-600 text-white font-bold border border-indigo-700 shadow-sm';
                           label = 'YOU';
                         } else if (status === 'booked') {
@@ -214,6 +221,7 @@ export default function TimelinePage() {
                               onClick={() => handleCellClick(item, day, status)}
                               disabled={status !== 'available'}
                               title={`${item.title} on ${day.toDateString()} (${status})`}
+                              aria-label={`${item.title} on ${day.toDateString()} (${status})`}
                               className={`w-full h-10 rounded-xl flex items-center justify-center text-[10px] font-bold transition-transform active:scale-90 ${cellClass}`}
                             >
                               {label}

@@ -8,30 +8,47 @@
 // - Point 45: Tailwind CSS Integrated Design System
 // ============================================
 
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext.jsx';
 import { ToastProvider } from './context/ToastContext.jsx';
+import { NotificationProvider } from './context/NotificationContext.jsx';
 import ProtectedRoute from './components/common/ProtectedRoute.jsx';
+import LoadingSpinner from './components/common/LoadingSpinner.jsx';
 import AppLayout from './layouts/AppLayout.jsx';
+import SimulatedCallOverlay from './components/notifications/SimulatedCallOverlay.jsx';
+import GlobalBackground from './components/backgrounds/GlobalBackground.jsx';
 
-// Pages
 import AuthPage from './pages/AuthPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
-import CatalogPage from './pages/CatalogPage.jsx';
-import ItemDetailPage from './pages/ItemDetailPage.jsx';
-import TimelinePage from './pages/TimelinePage.jsx';
-import WaitlistPage from './pages/WaitlistPage.jsx';
-import FinesPage from './pages/FinesPage.jsx';
-import AdminDashboardPage from './pages/admin/AdminDashboardPage.jsx';
-import AdminItemsPage from './pages/admin/AdminItemsPage.jsx';
-import AdminUsersPage from './pages/admin/AdminUsersPage.jsx';
+
+const CatalogPage = lazy(() => import('./pages/CatalogPage.jsx'));
+const ItemDetailPage = lazy(() => import('./pages/ItemDetailPage.jsx'));
+const TimelinePage = lazy(() => import('./pages/TimelinePage.jsx'));
+const WaitlistPage = lazy(() => import('./pages/WaitlistPage.jsx'));
+const FinesPage = lazy(() => import('./pages/FinesPage.jsx'));
+const SmartLibraryPage = lazy(() => import('./pages/SmartLibraryPage.jsx'));
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage.jsx'));
+const AssistantPage = lazy(() => import('./pages/AssistantPage.jsx'));
+const ProfileSettingsPage = lazy(() => import('./pages/ProfileSettingsPage.jsx'));
+const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage.jsx'));
+const AdminItemsPage = lazy(() => import('./pages/admin/AdminItemsPage.jsx'));
+const AdminUsersPage = lazy(() => import('./pages/admin/AdminUsersPage.jsx'));
+const AdminLibraryPage = lazy(() => import('./pages/admin/AdminLibraryPage.jsx'));
+const AdminNotificationsPage = lazy(() => import('./pages/admin/AdminNotificationsPage.jsx'));
+const AdminCirculationPage = lazy(() => import('./pages/admin/AdminCirculationPage.jsx'));
+const GateScannerPage = lazy(() => import('./pages/admin/GateScannerPage.jsx'));
 
 export default function App() {
   return (
     <AuthProvider>
-      <ToastProvider>
-        <Routes>
+      <GlobalBackground />
+      <div className="rh-app-content">
+        <ToastProvider>
+          <NotificationProvider>
+          <SimulatedCallOverlay />
+          <Suspense fallback={<div className="p-8"><LoadingSpinner text="Loading page..." /></div>}>
+          <Routes>
           {/* Public Authentication Route */}
           <Route path="/auth" element={<AuthPage />} />
 
@@ -51,6 +68,10 @@ export default function App() {
             <Route path="timeline" element={<TimelinePage />} />
             <Route path="waitlist" element={<WaitlistPage />} />
             <Route path="fines" element={<FinesPage />} />
+            <Route path="library" element={<SmartLibraryPage />} />
+            <Route path="notifications" element={<NotificationsPage />} />
+            <Route path="assistant" element={<AssistantPage />} />
+            <Route path="profile" element={<ProfileSettingsPage />} />
 
             {/* Admin & Lab Manager Routes */}
             <Route
@@ -58,6 +79,38 @@ export default function App() {
               element={
                 <ProtectedRoute allowedRoles={['admin', 'lab_manager']}>
                   <AdminDashboardPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="admin/library"
+              element={
+                <ProtectedRoute allowedRoles={['admin', 'lab_manager']}>
+                  <AdminLibraryPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="admin/library/scanner"
+              element={
+                <ProtectedRoute allowedRoles={['admin', 'lab_manager']}>
+                  <GateScannerPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="admin/notifications"
+              element={
+                <ProtectedRoute allowedRoles={['admin', 'lab_manager']}>
+                  <AdminNotificationsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="admin/circulation"
+              element={
+                <ProtectedRoute allowedRoles={['admin', 'lab_manager']}>
+                  <AdminCirculationPage />
                 </ProtectedRoute>
               }
             />
@@ -84,7 +137,10 @@ export default function App() {
           {/* Catch-all Fallback */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-      </ToastProvider>
+          </Suspense>
+        </NotificationProvider>
+        </ToastProvider>
+      </div>
     </AuthProvider>
   );
 }

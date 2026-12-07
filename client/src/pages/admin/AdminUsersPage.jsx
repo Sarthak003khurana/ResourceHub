@@ -236,7 +236,11 @@ export default function AdminUsersPage() {
                       </td>
 
                       <td className="py-4 px-6">
-                        {u.emailDeliveryStatus === 'sent' ? (
+                        {u.emailDeliveryStatus === 'accepted' ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400" title={u.emailMessageId ? `Brevo Message ID: ${u.emailMessageId}` : 'Accepted by Brevo API'}>
+                            <span>✓</span> Accepted by Brevo
+                          </span>
+                        ) : u.emailDeliveryStatus === 'sent' ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
                             <span>✓</span> Delivered
                           </span>
@@ -259,7 +263,7 @@ export default function AdminUsersPage() {
 
                       <td className="py-4 px-6 text-right">
                         <div className="flex items-center justify-end gap-2">
-                          {!isCurrent && (u.mustChangePassword || u.emailDeliveryStatus === 'failed') && (
+                          {!isCurrent && (u.mustChangePassword || u.emailDeliveryStatus === 'failed' || u.emailDeliveryStatus === 'pending') && (
                             <button
                               type="button"
                               disabled={resendingId === u.id}

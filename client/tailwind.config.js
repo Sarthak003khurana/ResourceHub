@@ -8,6 +8,10 @@ export default {
   theme: {
     extend: {
       colors: {
+        slate: {
+          750: '#293548',
+          850: '#172033'
+        },
         primary: {
           50: '#EEF2FF',
           100: '#E0E7FF',
@@ -18,6 +22,28 @@ export default {
         success: '#10B981',
         warning: '#F59E0B',
         danger: '#F43F5E'
+      },
+      scale: {
+        98: '0.98'
+      },
+      keyframes: {
+        'fade-in': {
+          '0%': { opacity: '0', transform: 'translateY(4px)' },
+          '100%': { opacity: '1', transform: 'translateY(0)' }
+        },
+        'scale-up': {
+          '0%': { opacity: '0', transform: 'scale(0.96)' },
+          '100%': { opacity: '1', transform: 'scale(1)' }
+        },
+        'slide-in': {
+          '0%': { opacity: '0', transform: 'translateX(12px)' },
+          '100%': { opacity: '1', transform: 'translateX(0)' }
+        }
+      },
+      animation: {
+        'fade-in': 'fade-in 0.2s ease-out',
+        'scale-up': 'scale-up 0.18s ease-out',
+        'slide-in': 'slide-in 0.2s ease-out'
       }
     },
   },

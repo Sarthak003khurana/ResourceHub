@@ -2,6 +2,39 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --rh-navy: #0F172A;
+  --rh-blue: #2563EB;
+  --rh-cyan: #06B6D4;
+  --rh-success: #10B981;
+  --rh-warning: #F59E0B;
+  --rh-error: #EF4444;
+  --rh-background: #09070f;
+  --rh-deep-purple: #160b29;
+  --rh-primary: #8b5cf6;
+  --rh-purple-glow: #a855f7;
+  --rh-highlight: #d946ef;
+  --rh-text: #f5f3ff;
+  --rh-muted-text: #aaa3b8;
+  --rh-border: rgba(255, 255, 255, 0.09);
+  --rh-glass: rgba(17, 13, 27, 0.76);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+*:focus-visible {
+  outline: 2px solid var(--rh-blue);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 /* Custom Scrollbars */
 ::-webkit-scrollbar {
   width: 8px;
@@ -23,4 +56,63 @@
 
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
+}
+
+/* Global Animated ColorBends Background & Glass Surfaces */
+.rh-global-background {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background: #f8f9ff;
+  opacity: 0.14;
+  transition: opacity 0.35s ease, background-color 0.35s ease;
+}
+
+.dark .rh-global-background {
+  background: var(--rh-background);
+  opacity: 1;
+}
+
+.rh-app-content {
+  position: relative;
+  z-index: 10;
+  min-height: 100vh;
+}
+
+.rh-glass-panel {
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.dark .rh-glass-panel {
+  background: var(--rh-glass);
+  border: 1px solid var(--rh-border);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 20px 50px rgba(4, 2, 12, 0.55);
+}
+
+.dark .rh-glass-banner {
+  background: linear-gradient(125deg, rgba(22, 11, 41, 0.9) 0%, rgba(45, 20, 88, 0.82) 55%, rgba(91, 33, 182, 0.52) 100%);
+  border: 1px solid rgba(168, 85, 247, 0.24);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 24px 60px rgba(10, 4, 24, 0.65);
+}
+
+/* Unify dark-mode card translucency across secondary pages so ribbons remain softly visible */
+.dark .dark\:bg-slate-900 {
+  background-color: rgba(17, 13, 27, 0.76) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.dark .dark\:border-slate-800 {
+  border-color: rgba(255, 255, 255, 0.09) !important;
 }

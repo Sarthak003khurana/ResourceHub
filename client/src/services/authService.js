@@ -80,6 +80,9 @@ export const authService = {
 
   // Logout
   async logout() {
+    if (Storage.get('token')) {
+      await API.post('/api/auth/logout', {}).catch(() => {});
+    }
     try {
       await signOut(auth);
     } catch (err) {

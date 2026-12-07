@@ -6,7 +6,7 @@
 // - Point 44: Axios POST to /api/reservations/:id/return
 // ============================================
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Modal from '../common/Modal.jsx';
 import { API } from '../../services/api.js';
 import { useToast } from '../../context/ToastContext.jsx';
@@ -17,6 +17,13 @@ export default function ReturnModal({ isOpen, onClose, reservation, onSuccess })
   const [damageDescription, setDamageDescription] = useState('');
   const [loading, setLoading] = useState(false);
 
+  useEffect(() => {
+    if (isOpen) {
+      setConditionRating(10);
+      setDamageDescription('');
+    }
+  }, [isOpen, reservation?.id]);
+
   if (!reservation) return null;
 
   const handleSubmit = async (e) => {
@@ -26,7 +33,7 @@ export default function ReturnModal({ isOpen, onClose, reservation, onSuccess })
     try {
       await API.post(`/api/reservations/${reservation.id}/return`, {
         conditionRating: Number(conditionRating),
-        damageDescription: conditionRating < 7 ? damageDescription : ''
+        damageDescription: conditionRating < 8 ? damageDescription.trim() : ''
       });
 
       success(`Successfully returned "${reservation.itemTitle || 'Item'}"!`);
