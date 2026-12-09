@@ -109,7 +109,7 @@ async function initMongoDB() {
         ensureBooksMigrated().catch(err => {
           console.warn('Post-connect migration check notice:', err.message);
         });
-      } catch {}
+      } catch { }
       return { isConnected: true, status: 'connected', dbName: targetDb };
     } catch (err) {
       lastErr = err;
@@ -118,7 +118,7 @@ async function initMongoDB() {
         err?.name === 'MongoNetworkTimeoutError' ||
         /timed out/i.test(String(err?.message || ''));
       if (isTransient && attempt < maxAttempts) {
-        try { await mongoose.disconnect(); } catch {}
+        try { await mongoose.disconnect(); } catch { }
         await new Promise((r) => setTimeout(r, 1000));
         continue;
       }

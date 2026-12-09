@@ -91,7 +91,7 @@ describe('Login Page (AuthPage) Functional Test Suite', () => {
         const email = String(body?.email || '').trim().toLowerCase();
         const password = String(body?.password || '');
         const record = TEST_ACCOUNTS[email];
-        if (!record || record.password !== password) {
+        if (!record || record.password !== password || String(record.user?.email || '').trim().toLowerCase() !== email) {
           throw new Error('Invalid email or password');
         }
         const token = makeTestJwt(record.user);
@@ -118,6 +118,11 @@ describe('Login Page (AuthPage) Functional Test Suite', () => {
 
     expect(await screen.findByTestId('admin-dashboard')).toBeInTheDocument();
     expect(screen.queryByTestId('student-dashboard')).not.toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem('user'))).toMatchObject({
+      id: 'test-admin-uuid',
+      email: 'admin.test@university.edu',
+      role: 'admin'
+    });
   });
 
   test('TC-02: Successful student login authenticates and navigates to student dashboard', async () => {
@@ -137,6 +142,11 @@ describe('Login Page (AuthPage) Functional Test Suite', () => {
 
     expect(await screen.findByTestId('student-dashboard')).toBeInTheDocument();
     expect(screen.queryByTestId('admin-dashboard')).not.toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem('user'))).toMatchObject({
+      id: 'test-student-uuid',
+      email: 'student.test@university.edu',
+      role: 'student'
+    });
   });
 
   test('TC-03: Incorrect password displays error message, stays unauthenticated, and blocks dashboard navigation', async () => {
