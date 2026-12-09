@@ -1,324 +1,247 @@
-# 📚 ResourceHub — Library & Lab Equipment Booking System
+# ResourceHub 2.0 — Smart Library & Lab Equipment Management System
 
-[![Node.js](https://img.shields.io/badge/Node.js-20.x-green.svg)](https://nodejs.org/)
-[![React](https://img.shields.io/badge/React-18.3-blue.svg)](https://react.dev/)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind-3.4-38bdf8.svg)](https://tailwindcss.com/)
-[![Express](https://img.shields.io/badge/Express-4.19-lightgrey.svg)](https://expressjs.com/)
-[![MongoDB Atlas](https://img.shields.io/badge/MongoDB-Atlas_Cluster0-47A248.svg)](https://www.mongodb.com/atlas)
-[![Firestore](https://img.shields.io/badge/Google_Cloud-Firestore-FFA611.svg)](https://firebase.google.com/docs/firestore)
-[![Tests](https://img.shields.io/badge/Tests-66_Passing-success.svg)](file:///d:/My%20Projects/library-management-system/test)
+ResourceHub 2.0 is a full-stack, role-based academic resource management platform built for universities and technical institutions. It unifies physical library seat management, book circulation, laboratory equipment scheduling, AI-assisted booking and analytics, real-time notifications, and dual-database failover under a single web application.
 
-> **Live Deployments:**
-> 🌐 **Frontend SPA:** [https://sarthak.sbs](https://sarthak.sbs)
-> ⚡ **Backend REST API:** [https://library-management-system-xnax.onrender.com](https://library-management-system-xnax.onrender.com)
-> 📖 **Deep-Dive Technical Guide:** [ARCHITECTURE.md](file:///d:/My%20Projects/library-management-system/ARCHITECTURE.md)
+For detailed system design, sequence diagrams, and API specifications, see [ARCHITECTURE.md](ARCHITECTURE.md). For production deployment steps, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). For Jest UI and backend authentication testing, see [docs/JEST_TESTING.md](docs/JEST_TESTING.md).
 
 ---
 
-## 1. Project Overview
+## 1. Problem Statement
 
-**ResourceHub** is a unified, full-stack, role-based Library and Lab Equipment Management platform built for universities and technical institutions.
+Academic institutions frequently manage library seating, physical book inventories, and shared laboratory equipment through disconnected tools, spreadsheets, or manual registers. Common operational issues include:
 
-In academic environments, departments traditionally track physical books through outdated library catalog software while scheduling specialized lab instruments (oscilloscopes, 3D printers, spectrum analyzers, and microcontrollers) through paper logbooks or spreadsheets.
+- Concurrent booking conflicts and oversubscribed equipment slots or book copies.
+- Lack of real-time seat occupancy tracking, entry verification, and overstay enforcement.
+- Manual user onboarding and delayed credential delivery.
+- Static reporting dashboards that provide raw counts without structured trend interpretation or demand context.
+- Single-database outages interrupting active circulation and reservation workflows.
 
-ResourceHub unifies both workflows into a modern web application:
-- **Physical Books**: Multiple-copy inventory tracking, automatic 14-day borrowing periods, condition tracking (ratings from 1 to 10), and automated late and condition-damage fine calculations.
-- **Lab Equipment**: Single-unit visual scheduling on a 14-day interactive timeline calendar with server-side collision detection.
-- **Fair Resource Allocation**: A transparent, multi-factor priority algorithm that queues demand through a smart waitlist when resources are fully checked out.
-- **Administrative Control**: Secure account provisioning with auto-generated temporary passwords, mandatory first-time password reset, automated email notifications, and real-time analytical dashboards.
+## 2. Project Objectives
 
----
-
-## 2. Key Features
-
-### 🔐 Authentication & Security
-- **Email & Password Authentication**: Standard login backed by bcrypt password hashing (10 salt rounds) and 7-day signed JWT session tokens.
-- **Google OAuth Sign-In**: Integrated client-side Firebase Auth popup exchange; pre-registered accounts are verified server-side with Firebase Admin SDK.
-- **Temporary Passwords & Forced Reset**: Admin-provisioned accounts receive temporary credentials via email with `mustChangePassword: true`. Backend middleware blocks all API access until the password is changed.
-- **Role-Based Access Control (RBAC)**: Differentiated permission scopes for `student`, `faculty`, `lab_manager`, and `admin`.
-
-### 📖 Catalog & Multi-Copy Inventory
-- **Unified Catalog**: Search and filter across books and equipment by title, author, category, status, and ISBN.
-- **Atomic Stock Management**: MongoDB query-level filters (`availableQuantity: { $gt: 0 }` with `$inc: -1`) prevent negative inventory or overselling under concurrent requests.
-- **Open Library ISBN Autofill**: Auto-populates book metadata, author, and high-resolution cover art directly from Open Library APIs.
-- **Bulk CSV / JSON Import**: In-memory stream parser with duplicate ISBN aggregation, title matching, and quantity summing.
-- **CSV Catalog Export**: Streams the current library inventory into a formatted `.csv` file.
-
-### 🔬 Equipment Timeline Scheduling
-- **14-Day Visual Booking Matrix**: Interactive timeline grid showing real-time availability of single-unit instruments.
-- **Range Collision Guard**: Server-side mathematical interval overlap detection (`aStart <= bEnd && bStart <= aEnd`) returning `HTTP 409 Conflict` on overlap.
-- **Privacy-Safe Schedule API**: Sanitizes borrower identities on public timeline queries while dynamically identifying the current user's bookings.
-
-### ⚖️ Returns, Fines & Reliability Scoring
-- **Automated Late Fee Engine**: Daily overdue calculation with a 1-day grace period and configurable fee caps.
-- **Condition Degradation Audits**: 1–10 condition score check upon check-in with automatic damage assessment penalties.
-- **Reliability Scoring**: Dynamic user reliability ratings (0–100) reflecting on-time return compliance.
-- **Fine Ledger**: In-app fine management and settlement tracking.
-
-### ⏳ Smart Priority Waitlist
-- Multi-factor priority queue formula that transparently calculates rank based on:
-  - **User Role (30%)**: Faculty (base 80) vs. Students (base 50).
-  - **Reliability Score (40%)**: Proven on-time history.
-  - **Urgency Level (20%)**: Normal (10 pts), High (20 pts), Critical (30 pts).
-  - **Wait Duration (10%)**: Accrues 1 point per 24 hours queued.
-
-### 📊 Admin Analytics Dashboard
-- Interactive Chart.js visual analytics:
-  - Top 5 most borrowed items (Bar chart).
-  - Category utilization distribution (Doughnut chart).
-  - 6-week overdue trend timeline (Line chart).
-  - Real-time stat metrics: Total catalog items, active loans, overdue items, and fines collected.
+- Provide a unified, role-based web platform for `student`, `faculty`, `lab_manager`, and `admin` users.
+- Enforce atomic capacity and inventory checks on seat reservations, book loans, and equipment time slots.
+- Support verifiable QR gate passes, Code 128 barcode circulation, and optional RFID tag simulation/verification.
+- Deliver real-time session reminders, expiry alerts, and browser-based simulated incoming overstay calls via Server-Sent Events (SSE).
+- Integrate Google Gemini for natural-language reservation assistance (with explicit two-step confirmation) and structured analytics verified against authoritative database metrics.
+- Maintain Cloud Firestore as the primary database with MongoDB Atlas replication, a synchronization journal, and controlled failover.
 
 ---
 
-## 3. Technology Stack
+## 3. Major Features
 
-| Layer | Technology | Purpose in ResourceHub |
-| :--- | :--- | :--- |
-| **Frontend Framework** | **React 18** | Declarative component UI and virtual DOM lifecycle management. |
-| **Build & Tooling** | **Vite 5** | Development server with HMR and Rollup production asset bundling. |
-| **Routing** | **React Router 6** | HTML5 History API client navigation with protected route guards. |
-| **Styling** | **Tailwind CSS 3** | Modern utility-first design system, responsive layouts, and dark mode. |
-| **Icons & Charts** | **Lucide React & Chart.js** | Visual iconography and canvas-based analytics visualizations. |
-| **HTTP Client** | **Axios** | Promise-based HTTP client with Bearer JWT interceptors. |
-| **Backend Runtime** | **Node.js 20 (LTS)** | Asynchronous server runtime. |
-| **Web Framework** | **Express 4** | RESTful routing, CORS handling, and centralized error middleware. |
-| **Book Catalog DB** | **MongoDB Atlas / Mongoose 9** | Cloud NoSQL database storing the book catalog with strict schema validation. |
-| **Core System DB** | **Google Cloud Firestore** | Serverless document database storing users, reservations, equipment, waitlists, and fines. |
-| **Identity & Auth** | **Firebase Admin SDK** | Google OAuth token verification and Firestore connectivity. |
-| **Security** | **JWT & bcryptjs** | Cryptographically signed session tokens and salted password hashing. |
-| **File Uploads** | **Multer** | In-memory stream parsing for CSV/JSON bulk catalog imports. |
-| **Email Service** | **Nodemailer / Resend** | Local Gmail SMTP and production HTTP email dispatch with HTML entity escaping. |
-| **Cloud Hosting** | **Vercel & Render** | Frontend static edge hosting (Vercel) and backend web service (Render). |
+### Administrator & Student Functionality
+- **Role-Based Access Control (RBAC)**: Enforced across backend middleware and protected frontend routes (`student`, `faculty`, `lab_manager`, `admin`).
+- **Account Provisioning & Onboarding**: Administrators can create user accounts with cryptographically generated temporary passwords (`mustChangePassword: true` with expiry) and send onboarding credentials via Brevo.
+- **Google Sign-In & Local Auth**: Supports email/password login (`bcryptjs` + signed JWT with `tokenVersion` revocation) and Google Sign-In via Firebase Authentication.
+- **Book & Equipment Management**: Multi-copy book inventory, Open Library ISBN lookup, bulk CSV/JSON catalog import, CSV export, and 14-day single-unit laboratory equipment scheduling with interval collision checks.
+- **Priority Waitlist & Fine Ledger**: Weighted waitlist scoring (role, reliability score, urgency, wait time) and automated late/condition-damage fine calculation.
+
+### Smart Library, Seat Reservations & Gate Verification
+- **Seat Reservations & Real-Time Availability**: Interval-based capacity engine (2,500-seat configurable capacity) with atomic reservation creation, live vacancy updates over SSE, and extension support.
+- **QR Gate Passes**: Signed QR tokens generated per eligible booking, validated at the administrator Gate Scanner (`POST /api/library/scan` / gate endpoints) with atomic check-in, duplicate-scan protection, entry-grace enforcement, and automatic `NO_SHOW` scheduling.
+- **Barcode & RFID Support**: Code 128 barcode generation and scanning (`@zxing/browser` + `jsbarcode`) for staff-assisted book circulation and copy tracking, alongside RFID registration/verification endpoints (`ALLOW_RFID_SIMULATOR`).
+
+### Real-Time Notifications & Simulated Incoming Calls
+- **Persistent Notification Outbox & SSE**: Background scheduler (`librarySchedulerService`) and delivery worker (`notificationDeliveryService`) process booking confirmations, entry notices, expiry reminders, overstay warnings, and checkout confirmations, pushing live updates to authenticated user sessions over SSE.
+- **Simulated Incoming Calls**: When a checked-in session expires and its overstay grace period elapses without checkout or extension, the backend emits an overstay call event over SSE. The frontend renders an interactive simulated incoming-call overlay with browser ringtone playback and Web Speech API voice announcements. *Note: These are browser-based simulated alerts for demonstration and overstay notification, not PSTN/carrier telephone calls.*
+
+### Viva Mode (Rapid Session Testing Mode)
+- **Dual-Gate Authorization**: Requires both **Global Viva Mode** enabled by an administrator on `/library` and individual `vivaModeAccess` permission granted to a student on `/admin/users` (propagated in real time via `USER_PERMISSIONS_UPDATED` SSE events without requiring logout/refresh).
+- **Configurable Rapid Timings**: Supports `0`-minute advance booking (`Book Now`, `+1 min`, `+2 min`), short durations (`1`, `2`, `3`, `5`, `10` minutes), configurable entry/overstay grace windows, short reminders, automatic simulated overstay calls, and external email suppression during rapid Viva tests.
+
+### Gemini AI Chatbot & Gemini-Powered Analytics
+- **ResourceHub AI Chatbot**: Uses `@google/genai` function-calling tools to search resources, check seat availability, inspect effective booking policies (Normal vs. Viva Mode), and propose reservations/extensions using a two-step user confirmation workflow.
+- **Gemini-Powered System Analytics**: Analyzes aggregated database records (catalog items, active loans, overdue penalties, fines collected, top borrowed resources, category utilization, overdue trends) to produce structured insights validated deterministically against database totals, falling back cleanly if Gemini is unavailable.
+- **AI Seat Demand & Availability Analysis**: Evaluates historical non-Viva library bookings. Rapid Viva Mode sessions are excluded from demand forecasting, and when fewer than 5 genuine historical bookings exist, the system explicitly flags insufficient historical data rather than fabricating demand predictions.
+
+### Dual-Database Architecture, Failover & Transactional Email
+- **Firestore Primary + MongoDB Secondary**: Cloud Firestore serves as the primary application store across audited collections, synchronized to MongoDB Atlas (`resourcehub` database) via a durable synchronization journal (`unifiedRepository`, `syncService`, `databaseRouter`).
+- **Controlled Failover**: Transitions to `DEGRADED_MONGODB` if Firestore becomes unavailable or hits quota exhaustion, queueing writes and blocking unsafe failback until pending synchronization operations are reconciled.
+- **Brevo Transactional Email**: Primary email adapter using Brevo's HTTPS API with HTML entity escaping, rate-limit/timeout handling, daily quota protection, and API key redaction in logs.
 
 ---
 
-## 4. Architecture Summary
+## 4. Technology Stack
+
+| Layer | Technologies |
+| :--- | :--- |
+| **Frontend** | React 18, Vite 5, React Router 6, Tailwind CSS 3, Chart.js, Lucide React, Axios, `@zxing/browser`, `qrcode`, `jsbarcode`, Three.js (`ColorBends` background) |
+| **Backend** | Node.js (20.x target / tested on 24.x), Express 4, `jsonwebtoken`, `bcryptjs`, `multer`, Server-Sent Events (SSE) |
+| **Databases** | Google Cloud Firestore (`firebase-admin`), MongoDB Atlas (`mongoose` 9) |
+| **AI & Email** | Google Gemini (`@google/genai`), Brevo HTTPS API (optional Resend / Nodemailer adapters) |
+| **Testing** | Node.js built-in test runner (`node --test`), Jest 30, React Testing Library (`@testing-library/react`, `@testing-library/user-event`, `@testing-library/jest-dom`) |
+| **Deployment** | Vercel (Frontend SPA), Render (Backend Node.js Web Service) |
+
+---
+
+## 5. System Architecture
 
 ```mermaid
-flowchart LR
-    User["Client Browser<br/>(React 18 SPA)"] -->|HTTPS REST + Bearer JWT| Server["Express API Server<br/>(Node.js on Render)"]
-    Server -->|Atomic Book Inventory| Mongo["MongoDB Atlas<br/>('resourcehub' db)"]
-    Server -->|Users, Reservations, Equipment, Fines| Firestore["Google Cloud Firestore"]
-    Server -->|Google ID Token Verification| FirebaseAuth["Firebase Admin SDK"]
-    Server -->|Account Invitations| Email["Email Dispatcher<br/>(Resend / Nodemailer)"]
-```
+flowchart TB
+    Client["React 18 SPA (Vercel / Vite)"]
+    Auth["Firebase Auth (Google Sign-In)"]
+    API["Express REST & SSE Server (Render / Node.js)"]
+    Scheduler["Library Session Scheduler & Delivery Worker"]
+    Router["Database Router & Unified Repository"]
+    Firestore["Google Cloud Firestore (Primary)"]
+    Mongo["MongoDB Atlas - resourcehub (Secondary Replica / Failover)"]
+    Gemini["Google Gemini API (@google/genai)"]
+    Brevo["Brevo Transactional Email API"]
 
-### Database Ownership Summary
-ResourceHub intentionally employs a decoupled, dual-store architecture:
-- **MongoDB Atlas (`resourcehub` database)**: Dedicated to the **Book Catalog and Inventory** ([server/models/Book.js](file:///d:/My%20Projects/library-management-system/server/models/Book.js)). Uses atomic updates (`$inc: { availableQuantity: -1 }`) to eliminate overselling and race conditions.
-- **Google Cloud Firestore**: Authoritative store for **Users, User Profiles, Passwords, Reservations, Lab Equipment, Waitlist Queues, and Fines**.
-- **Security Isolation**: Book catalog maintenance or migrations never touch or risk corrupting user credentials, role permissions, or Google OAuth profiles.
-
-> For complete sequence diagrams, entity relationship diagrams (ERDs), and request lifecycles, refer to [ARCHITECTURE.md](file:///d:/My%20Projects/library-management-system/ARCHITECTURE.md).
-
----
-
-## 5. Role Permission Matrix
-
-| Feature / Action | Student | Faculty | Lab Manager | Administrator |
-| :--- | :---: | :---: | :---: | :---: |
-| Browse & Search Catalog | ✅ | ✅ | ✅ | ✅ |
-| Borrow Books (14-Day Loan) | ✅ | ✅ | ✅ | ✅ |
-| Book Lab Equipment (Timeline) | ✅ | ✅ | ✅ | ✅ |
-| Join Smart Waitlist | ✅ (Base: 50) | ✅ (Base: 80) | ✅ | ✅ |
-| Return Items & Pay Fines | ✅ (Self) | ✅ (Self) | ✅ (Any) | ✅ (Any) |
-| Add, Edit, Delete Catalog Items | ❌ | ❌ | ✅ | ✅ |
-| Bulk CSV / JSON Catalog Import | ❌ | ❌ | ✅ | ✅ |
-| View System Analytics Dashboard | ❌ | ❌ | ✅ | ✅ |
-| Provision Accounts & Resend Credentials | ❌ | ❌ | ❌ | ✅ |
-| Delete User Accounts | ❌ | ❌ | ❌ | ✅ |
-| Execute Database Migrations | ❌ | ❌ | ❌ | ✅ |
-
----
-
-## 6. Local Setup & Installation
-
-Follow these steps using Windows PowerShell:
-
-### 6.1 Prerequisites
-- **Node.js**: `v20.x` or higher ([nodejs.org](https://nodejs.org/))
-- **Git**: Installed and configured
-- **Windows PowerShell** or **PowerShell 7**
-
----
-
-### 6.2 Installation Steps
-
-```powershell
-# 1. Clone the repository
-git clone https://github.com/Sarthak003khurana/library-management-system.git
-
-# 2. Navigate to project root
-cd "D:\My Projects\library-management-system"
-
-# 3. Install root and backend dependencies
-npm install
-
-# 4. Install frontend dependencies
-npm --prefix client install
+    Client -->|"HTTPS REST + Bearer JWT"| API
+    Client -->|"Authenticated SSE Stream"| API
+    Client -->|"Popup OAuth Token"| Auth
+    API -->|"Verify ID Token"| Auth
+    API --> Router
+    Scheduler --> Router
+    Scheduler -->|"SSE Events / Overstay Call"| API
+    Router -->|"Primary Reads & Writes"| Firestore
+    Router -->|"Sync Journal & Failover"| Mongo
+    API -->|"Chatbot Tools & Analytics"| Gemini
+    API -->|"Onboarding & Alerts"| Brevo
 ```
 
 ---
 
-### 6.3 Environment Configuration
+## 6. Project Folder Structure
 
-1. Copy the example configuration template:
-   ```powershell
-   Copy-Item .env.example .env
+```text
+library-management-system/
+├── client/                     # React 18 + Vite frontend SPA
+│   ├── public/                 # Static assets & SPA fallback redirects
+│   ├── src/
+│   │   ├── components/         # UI components (scanner, notifications, call overlay, layout)
+│   │   ├── context/            # AuthContext, NotificationContext, ToastContext
+│   │   ├── layouts/            # AppLayout with fixed sidebar & ColorBends background
+│   │   ├── pages/              # Student & Admin pages (SmartLibrary, AdminUsers, GateScanner, etc.)
+│   │   └── services/           # API client (api.js) and Firebase client initialization
+│   ├── .env.example
+│   └── package.json
+├── server/                     # Node.js + Express backend
+│   ├── middleware/             # Auth (JWT + tokenVersion), RBAC, rate limiting, logging, errors
+│   ├── models/                 # Mongoose schemas for MongoDB mirror & failover
+│   ├── routes/                 # auth, items, reservations, waitlist, fines, analytics, library, notifications, assistant, circulation, adminDb, mongoDemo
+│   ├── services/               # unifiedRepository, databaseRouter, libraryService, scheduler, delivery, AI services
+│   ├── scripts/                # Migration & maintenance utilities
+│   ├── utils/                  # Email adapters (Brevo), QR/barcode token helpers
+│   ├── firebase.js             # Firebase Admin initialization
+│   ├── mongodb.js              # MongoDB Atlas connection manager
+│   └── server.js               # Express entry point
+├── jest/                       # Jest test suites (Login.test.jsx, authBackend.test.js)
+├── test/                       # Node.js built-in test runner suites (39 suites, 176 tests)
+├── docs/                       # JEST_TESTING.md, DEPLOYMENT.md
+├── scripts/                    # Local emulator seed & dev helpers
+├── .env.example                # Backend environment placeholder template
+├── ARCHITECTURE.md             # Detailed technical architecture documentation
+├── firestore.rules             # Cloud Firestore security rules
+├── firestore.indexes.json      # Cloud Firestore composite indexes
+├── vercel.json                 # Vercel SPA rewrite configuration
+└── package.json
+```
+
+---
+
+## 7. Local Installation & Environment Setup
+
+### Prerequisites
+- Node.js `20.x` or compatible LTS/current runtime (`npm` included)
+- Firebase project with Cloud Firestore enabled and service account JSON
+- MongoDB Atlas cluster URI (for secondary replication/failover)
+- Google Gemini API key and Brevo API key (for AI and email features)
+
+### Setup Steps
+1. **Install dependencies**:
+   ```bash
+   npm ci
+   npm --prefix client ci
    ```
-2. Place your `firebase-service-account.json` file in the repository root.
-3. Open `.env` and fill in the values:
+2. **Configure environment files**:
+   - Copy `.env.example` to `.env` in the repository root and fill in placeholder values.
+   - Copy `client/.env.example` to `client/.env` (leave `VITE_API_URL=` empty for local Vite proxy).
+   - Place your Firebase Admin service account file at `./firebase-service-account.json` (excluded from Git via `.gitignore`).
+3. **Run in development**:
+   ```bash
+   npm run dev
+   ```
+   - Frontend: `http://localhost:5173`
+   - Backend API: `http://localhost:5000`
+   - Health check: `http://localhost:5000/api/health`
 
-```ini
-PORT=5000
-NODE_ENV=development
-JWT_SECRET=your_secure_random_jwt_secret_here
-CORS_ORIGIN=http://localhost:5173,http://localhost:5000
-GOOGLE_APPLICATION_CREDENTIALS=./firebase-service-account.json
+### Key Environment Variables (Placeholders Only)
 
-# Email Configuration (Local Gmail SMTP)
-EMAIL_PROVIDER=gmail
-EMAIL_USER=your_email@university.edu
-EMAIL_APP_PASSWORD=your_gmail_16_char_app_password
-APP_LOGIN_URL=http://localhost:5173
-
-# MongoDB Atlas Connection (Server-side)
-MONGODB_URI=mongodb+srv://<username>:<password>@cluster0.mongodb.net/resourcehub?retryWrites=true&w=majority
-```
-
----
-
-### 6.4 Running the Application
-
-```powershell
-# OPTION A: Run Frontend and Backend concurrently (Single Terminal)
-npm run dev
-
-# OPTION B: Run in Separate PowerShell Terminals
-# Terminal 1 (Backend API on http://localhost:5000 with auto-reload)
-npm run dev:server
-
-# Terminal 2 (Frontend Client on http://localhost:5173 with Vite HMR)
-npm run dev:client
-```
+| Variable | Scope | Description |
+| :--- | :--- | :--- |
+| `NODE_ENV` | Backend | `development` or `production` |
+| `PORT` | Backend | HTTP server port (default `5000`) |
+| `CORS_ORIGIN` | Backend | Comma-separated allowed frontend origins in production |
+| `APP_LOGIN_URL` | Backend | Frontend URL used in onboarding/credential emails |
+| `JWT_SECRET` | Backend | Secret key for signing user session JWTs |
+| `QR_TOKEN_SECRET` | Backend | Secret key for signing library QR entry passes |
+| `FCM_TOKEN_ENCRYPTION_KEY` | Backend | Key for encrypting stored notification tokens |
+| `FIREBASE_SERVICE_ACCOUNT` | Backend | Single-line JSON service account credentials (recommended for Render) |
+| `MONGODB_URI` | Backend | MongoDB Atlas connection string (`resourcehub` database) |
+| `GEMINI_API_KEY` | Backend | Google Gemini API key |
+| `EMAIL_PROVIDER` | Backend | Active email adapter (`brevo`) |
+| `BREVO_API_KEY` | Backend | Brevo transactional email API key |
+| `EMAIL_FROM` | Backend | Verified sender email address in Brevo |
+| `VITE_API_URL` | Frontend | Deployed backend base URL for Vercel builds (empty locally) |
 
 ---
 
-### 6.5 Verify Server Health
+## 8. API Overview
 
-```powershell
-Invoke-RestMethod -Uri "http://localhost:5000/api/health"
-```
+All API endpoints are mounted under `/api` in [server/server.js](server/server.js):
 
-Expected output:
-```json
-{
-  "status": "ok",
-  "message": "Library Management System API is running",
-  "environment": "development",
-  "timestamp": "2026-10-28T17:45:00.000Z"
-}
-```
-
----
-
-## 7. Testing & Quality Assurance
-
-ResourceHub includes a comprehensive automated test suite running on Node.js's native test runner (`node --test`). Tests run in memory and do not modify production data.
-
-```powershell
-npm test
-```
-
-### Verified Test Suite (66 Tests Passing)
-
-```
-✔ server\test-mongo-connection.js
-✔ Authentication & Security Validation (7 tests)
-✔ Email Template HTML Escaping & Security (7 tests)
-✔ Catalog Availability Logic - Books vs Equipment (5 tests)
-✔ Fine Calculator - calculateLateFee (5 tests)
-✔ Fine Calculator - calculateConditionFine (4 tests)
-✔ Fine Data Contract & Status Mapping (4 tests)
-✔ Backend Forced Password Change Enforcement (9 tests)
-✔ Password Change Validation Logic (5 tests)
-✔ MongoDB Atlas Book Model & Schema Contract (4 tests)
-✔ MongoDB Connection Configuration & Security (2 tests)
-✔ Migration Audit & Anomaly Detection (1 test)
-✔ Pre-Existing Document Verification & Conflict Detection (4 tests)
-✔ MongoDB Atomic Inventory & Borrow/Return Lifecycle (3 tests)
-✔ Priority Algorithm - calculatePriority (5 tests)
-
-ℹ tests 66 | pass 66 | fail 0 | duration_ms ~915ms
-```
+- `GET /api/health` — Backend liveness and service health check
+- `/api/auth` — Login, registration, Google Sign-In, password change, admin user provisioning, Viva Mode access toggle (`PATCH`)
+- `/api/items` — Books and lab equipment CRUD, search, CSV/JSON bulk import, CSV export
+- `/api/reservations` — Book borrowing, equipment timeline reservations, returns, reliability updates
+- `/api/circulation` — Staff-assisted barcode copy issue and return workflows
+- `/api/library` — Smart Library configuration, Global Viva Mode controls, seat booking, QR scan check-in/checkout, extensions, RFID endpoints
+- `/api/waitlist` — Priority waitlist queue and scoring
+- `/api/fines` — Fine ledger listing and settlement
+- `/api/notifications` — Persistent notifications and authenticated SSE event stream
+- `/api/analytics` — Gemini-powered system analytics, deterministic verification, and seat demand analysis
+- `/api/assistant` — Gemini AI chatbot conversations and two-step action confirmations
+- `/api/admin/database` & `/api/mongo-demo` — Database router status, sync journal, and controlled failover controls
 
 ---
 
-## 8. Build & Production Deployment
+## 9. Testing Instructions
 
-### 8.1 Frontend Deployment (Vercel)
-The client is deployed on Vercel Edge Network:
-- **Root Directory**: `client` (or repository root with configured build output).
-- **Build Command**: `npm run build`
-- **Output Directory**: `dist`
-- **SPA Rewrites**: Configured via [vercel.json](file:///d:/My%20Projects/library-management-system/vercel.json) and [client/public/_redirects](file:///d:/My%20Projects/library-management-system/client/public/_redirects) (`/* -> /index.html 200`) to prevent HTTP 404 errors on page reloads (e.g. `/catalog`, `/timeline`).
-- **Environment Variables**: Set `VITE_API_URL` to `https://library-management-system-xnax.onrender.com`.
+ResourceHub 2.0 maintains **184 unique automated tests** across two complementary runners (using isolated mocks/emulators without touching live databases or sending real emails):
 
-### 8.2 Backend Deployment (Render)
-The Express API is deployed on Render as a Web Service:
-- **Runtime**: Node.js 20.x
-- **Build Command**: `npm install`
-- **Start Command**: `npm start`
-- **Port Binding**: Automatically binds to `0.0.0.0:PORT`.
-- **Environment Variables**: Configure `MONGODB_URI`, `JWT_SECRET`, `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, and `FIREBASE_SERVICE_ACCOUNT` (raw JSON string).
+| Suite | Command | Count | Purpose |
+| :--- | :--- | :--- | :--- |
+| **Login Page Jest Suite** | `npm run test:login` | 5 / 5 | Functional UI tests (`TC-01` to `TC-05`) on `AuthPage.jsx` (included in `test:jest`) |
+| **Complete Jest Suite** | `npm run test:jest` | 8 / 8 | `jest/Login.test.jsx` (5) + `jest/authBackend.test.js` (3 real `bcryptjs`/JWT/RBAC tests) |
+| **Node.js Backend & Integration Suite** | `node --test --test-concurrency=1 test/*.test.js` | 176 / 176 | 39 suites covering library booking, Viva Mode, QR, scheduler, notifications, Gemini, Brevo, failover |
+| **Combined Unique Total** | — | **184 / 184** | 176 Node.js + 8 Jest (not double-counting the 5 Login tests) |
+
+On Windows checkouts with `core.autocrlf=true`, run Node.js tests in an LF checkout (`git -c core.autocrlf=false`) or ensure LF line endings on `server/routes/auth.js` so literal LF string checks in `test/brevoEmailAuth.test.js` match. For the live Viva demonstration of a deliberate Jest failure and restoration, see [docs/JEST_TESTING.md](docs/JEST_TESTING.md).
 
 ---
 
-## 9. MongoDB Atlas Migration Guide
+## 10. Deployment Summary
 
-The repository includes a safe, idempotent migration tool ([server/migrate-books-to-mongo.js](file:///d:/My%20Projects/library-management-system/server/migrate-books-to-mongo.js)) to migrate books from Firestore into MongoDB Atlas:
+- **Frontend**: Deployed on Vercel using [vercel.json](vercel.json) SPA rewrites and `VITE_API_URL` pointing to the backend URL.
+- **Backend**: Deployed on Render (`npm install` build, `npm start` start command) with `NODE_ENV=production`, `CORS_ORIGIN` set to the Vercel domain, `FIREBASE_SERVICE_ACCOUNT`, `MONGODB_URI`, Brevo, and Gemini secrets configured.
+- **Important Hosting Limitation**: Background session reminders and overstay simulated calls rely on in-process timers (`librarySchedulerService` / `notificationDeliveryService`) and active SSE connections. Sleeping free-tier backend instances do **not** guarantee uninterrupted scheduled notifications or timely overstay calls.
 
-```powershell
-# 1. Run simulation / dry-run audit (Read-only, no database writes)
-node server/migrate-books-to-mongo.js --dry-run
-
-# 2. Execute migration (Writes to 'resourcehub' database using $setOnInsert)
-node server/migrate-books-to-mongo.js --execute
-
-# 3. Verify connection safely without exposing credentials
-node server/test-mongo-connection.js
-```
-
-**Safety Guarantees**:
-- Strictly read-only on Firestore.
-- Preserves application string UUIDs (`id`).
-- Uses `$setOnInsert` upserts to prevent duplicate records or accidental overwrites.
-- Completely sanitizes credentials from console output.
+Full step-by-step instructions and the pre-launch checklist are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ---
 
-## 10. Security & Contributing
+## 11. Security Considerations & Known Limitations
 
-1. **Zero Credential Commits**: Secrets (`.env`, `firebase-service-account.json`, `dist/`) are strictly excluded in [.gitignore](file:///d:/My%20Projects/library-management-system/.gitignore).
-2. **CORS Security**: Dynamically reflects trusted origins with credentials support (`origin: true, credentials: true`), supporting custom domains without wildcard security vulnerabilities.
-3. **XSS & Injection Protection**: HTML entity sanitization (`escapeHtml`) on all user-controlled inputs before email dispatch.
-4. **Authoritative Password Enforcement**: Forced password reset checks query the authoritative database directly on every protected request.
+- **Dependency Audit Status**: `npm audit --omit=dev` reports **0 critical** vulnerabilities in both root and client trees (`15` remaining in root: `5` high, `10` moderate; `6` remaining in client: `5` high, `1` moderate). Remaining `nodemailer` (`<=10.1.3`), `@grpc/grpc-js` (`firebase` web SDK Firestore transport), and `react-router` findings require SemVer-major or prohibited downgrades and are non-blocking under the current Brevo HTTPS API + SPA architecture (detailed in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)).
+- **Simulated Calls**: Overstay voice alerts and ringtones run inside the authenticated browser session; they require an open, unlocked browser audio context and active SSE connection.
+- **Seat Demand Analysis**: Excludes Viva Mode rapid bookings and requires at least 5 genuine historical bookings before generating AI seat demand trends.
+- **Fine Settlement & Single-Unit Equipment**: Fines update an internal ledger without an external payment gateway; lab equipment items are tracked as individual single-unit records.
 
----
+## 12. Future Scope
 
-## 11. Recent Milestones & Changes
-
-- **React 18 & Vite Conversion**: Migrated frontend from legacy vanilla JavaScript to React 18, React Router 6, and Tailwind CSS.
-- **MongoDB Atlas Integration**: Integrated MongoDB Atlas Cluster0 with Mongoose 9 for high-concurrency book inventory.
-- **SPA Rewrite Fallback**: Configured `vercel.json` rewrites and Express fallback routes to eliminate reload 404s.
-- **Email Security Hardening**: Added complete HTML entity escaping across Nodemailer and Resend email templates.
-- **Automated Test Suite**: Built 66 unit and integration tests passing under the native Node.js test runner.
-
----
-
-## 12. Author & License
-
-- **Developer:** Sarthak Khurana ([@Sarthak003khurana](https://github.com/Sarthak003khurana))
-- **Contributor:** Sahilpreet Singh Sidhu ([@sahilsidhu7](https://github.com/sahilsidhu7))
-- **License:** MIT License
+- Integrating an online payment gateway (such as Razorpay or Stripe) for automated fine settlement.
+- Migrating background scheduler jobs to a persistent external job queue or dedicated worker process to decouple job execution from web server uptime.
+- Upgrading `react-router-dom` (`v7`) and `nodemailer` (`v10+`) in a scheduled major-dependency maintenance cycle.
+- Expanding institutional analytics with multi-semester historical demand forecasting once sufficient non-Viva booking history is accumulated.

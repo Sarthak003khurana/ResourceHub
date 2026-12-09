@@ -10,6 +10,7 @@ firebase-service-account*.json
 migration-checkpoint*.json
 server/data/backups/
 firebase-debug.log
+firestore-debug.log
 client_vanilla_backup/
 client/dist/
 dist/

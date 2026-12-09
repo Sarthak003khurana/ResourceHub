@@ -1,9 +1,8 @@
-# 🏛️ ResourceHub — System Architecture & Technical Documentation
+# ResourceHub 2.0 — System Architecture & Technical Documentation
 
 > **Comprehensive Technical Guide & Reference**
-> **Repository:** [github.com/Sarthak003khurana/library-management-system](https://github.com/Sarthak003khurana/library-management-system)
-> **Frontend Production URL:** [https://sarthak.sbs](https://sarthak.sbs)
-> **Backend Production API:** [https://library-management-system-xnax.onrender.com](https://library-management-system-xnax.onrender.com)
+> **Deployment Guide:** [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)
+> **Jest Testing Guide:** [docs/JEST_TESTING.md](docs/JEST_TESTING.md)
 
 ---
 
@@ -87,11 +86,12 @@ User roles are authoritatively enforced on both the backend ([server/middleware/
 ## 2. Complete Technology Stack
 
 ```
-Frontend:   React 18 + Vite 5 + React Router 6 + Tailwind CSS 3
-Backend:    Node.js 20 + Express 4 + REST Architecture
-Databases:  MongoDB Atlas (Books) + Google Cloud Firestore (Core System)
-Auth:       JWT (7-day application token) + Firebase Authentication (Google OAuth)
-Email:      Nodemailer (Local Gmail SMTP) / Resend (Production REST API)
+Frontend:   React 18 + Vite 5 + React Router 6 + Tailwind CSS 3 + Three.js
+Backend:    Node.js 20.x + Express 4 + REST & SSE Architecture
+Databases:  Google Cloud Firestore (Primary) + MongoDB Atlas (Secondary Replica & Failover)
+Auth:       JWT (with tokenVersion revocation) + Firebase Authentication (Google OAuth)
+AI:         Google Gemini (@google/genai) — Assistant Tools & Verified Analytics
+Email:      Brevo HTTPS API (Primary, with quota & IP guards; optional Resend/Nodemailer)
 Deploy:     Vercel (Frontend SPA) + Render (Backend API Service)
 ```
 
@@ -1178,3 +1178,32 @@ ResourceHub includes 66 unit and integration tests executing under the Node.js n
 - Configured [vercel.json](file:///d:/My%20Projects/library-management-system/vercel.json) rewrites (`/(.*) -> /index.html`) at root and in `client/`.
 - Created [client/public/_redirects](file:///d:/My%20Projects/library-management-system/client/public/_redirects) for cross-platform static routing compatibility.
 - Reordered Express middleware in [server/server.js](file:///d:/My%20Projects/library-management-system/server/server.js) to place the SPA fallback before the centralized error handler.
+
+---
+
+## 18. ResourceHub 2.0 Architecture Addendum
+
+ResourceHub 2.0 extends the baseline architecture above with the following production modules:
+
+### 18.1 Unified Repository, Sync Journal & Controlled Failover
+- `server/services/unifiedRepository.js`, `server/services/syncService.js`, and `server/services/databaseRouter.js` coordinate writes across Cloud Firestore (primary) and MongoDB Atlas (`resourcehub` database, secondary replica).
+- On Firestore availability or quota failures, `databaseRouter` transitions to `DEGRADED_MONGODB`, records pending operations in a durable synchronization journal, and blocks unsafe failback until pending operations are reconciled.
+
+### 18.2 Smart Library, QR Gate Passes, Barcode/RFID & Viva Mode
+- **Seat Capacity Engine (`/api/library`)**: Manages 2,500-seat interval availability, atomic reservations, session extensions, and live SSE occupancy updates.
+- **QR & Circulation**: Every eligible reservation receives a signed QR token (`QR_TOKEN_SECRET`) validated at the Gate Scanner (`POST /api/library/scan`). Code 128 barcodes (`jsbarcode` / `@zxing/browser`) power `/api/circulation` copy issue/return flows, alongside RFID simulation/verification endpoints.
+- **Dual-Gate Viva Mode**: Short-duration rapid reservations (`Book Now`, `+1m`, `+2m`, 1–10 min durations) require both Global Viva Mode enabled by an administrator and individual `vivaModeAccess` granted to the student on `/admin/users` (propagated in real time over SSE via `USER_PERMISSIONS_UPDATED`).
+
+### 18.3 Notification Scheduler & Simulated Incoming Calls
+- `librarySchedulerService.js` and `notificationDeliveryService.js` schedule and process booking confirmations, entry notices, first/final expiry reminders, `NO_SHOW` transitions, and overstay warnings persisted in `library_jobs` and notification outbox collections.
+- **Simulated Incoming Calls**: When a checked-in session expires and the overstay grace window elapses without checkout or extension, an overstay call event is delivered over the authenticated SSE stream to render `SimulatedCallOverlay` with browser ringtone playback and Web Speech API voice announcements. *These are browser-based simulated alerts, not real PSTN telephone calls.*
+- Because the scheduler runs inside the Node.js server process, an always-running backend host is required in production (sleeping free-tier instances pause in-process timers and drop SSE streams).
+
+### 18.4 Gemini AI Chatbot & Gemini-Powered Analytics
+- **Assistant (`/api/assistant`)**: Uses `@google/genai` function-calling tools (`assistantOrchestrator.js`, `assistantTools.js`) to inspect real-time availability and effective booking policies (Normal vs. Viva Mode) and enforce two-step confirmation before creating reservations.
+- **Verified Analytics (`/api/analytics`)**: `analyticsAiService.js` sends aggregated database records to Gemini for structured analytical interpretation and deterministically verifies all numerical totals against the database, falling back cleanly if Gemini errors or rate limits occur. Rapid Viva Mode sessions are excluded from seat demand forecasting, and datasets with fewer than 5 genuine historical bookings are flagged as insufficient historical data.
+
+### 18.5 Authentication, Brevo Email & Verification
+- **Auth & CORS**: `requireAuth` validates JWT signatures alongside authoritative `tokenVersion` checks to enforce session revocation without relying solely on login-time claims. In `NODE_ENV=production`, `CORS_ORIGIN` accepts comma-separated allowed origins.
+- **Brevo Primary Adapter (`server/utils/email.js`)**: Sends onboarding and temporary password emails over Brevo's HTTPS API with HTML entity escaping, daily quota reservation, secret redaction, and explicit HTTP `401` outbound-IP diagnostics.
+- **Testing**: Verified with **184 unique automated tests** (`176` Node.js tests across 39 suites via `node --test --test-concurrency=1 test/*.test.js` + `8` Jest tests via `npm run test:jest`, including `5` Login UI tests via `npm run test:login`). See [docs/JEST_TESTING.md](docs/JEST_TESTING.md) and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).

@@ -4,7 +4,7 @@
 **Jest** is a JavaScript testing framework that provides a test runner, assertion library (`expect(...)`), mocking utilities (`jest.fn()`, `jest.mock()`), JSDOM browser simulation, and built-in code coverage reporting (`--coverage`).
 
 ## 2. Why Jest Is Used in ResourceHub
-ResourceHub already uses Node's built-in `node --test` runner for its 176 backend/integration tests. Jest is added alongside it specifically to test **React UI components** (`AuthPage.jsx`, `AuthContext.jsx`, `ToastContext.jsx`, and React Router navigation) in a simulated browser DOM (`jsdom`) without touching production Firestore, MongoDB, or Gemini/Brevo services.
+ResourceHub already uses Node's built-in `node --test` runner for its 176 backend/integration tests (across 39 suites). Jest is added alongside it specifically to test **React UI components** (`AuthPage.jsx`, `AuthContext.jsx`, `ToastContext.jsx`, and React Router navigation) in a simulated browser DOM (`jsdom`) plus 3 isolated backend auth/RBAC tests (`jest/authBackend.test.js`) without touching production Firestore, MongoDB, or Gemini/Brevo services. Together, the repository has **184 unique automated tests** (`176` Node.js + `8` Jest, where the `5` Login page tests are part of the `8` Jest tests).
 
 ## 3. Jest vs. React Testing Library (RTL)
 - **Jest** is the **test runner & assertion engine**: it discovers `*.test.jsx` files, runs `describe`/`test` blocks, mocks network modules (`API`), and evaluates `expect(...)`.
