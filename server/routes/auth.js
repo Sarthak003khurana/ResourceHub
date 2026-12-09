@@ -42,18 +42,49 @@ const {
 } = require('../middleware/rbac');
 
 const {
-  sendAccountCreationEmail
+  sendAccountCreationEmail,
+  sendNotificationEmail,
+  getEmailProvider,
+  redactEmailSecrets
 } = require('../utils/email');
+const {
+  isQuotaExhaustedError,
+  tripQuotaCircuit
+} = require('../utils/firestoreQuota');
+const {
+  getRepositoryCollection,
+  executeWithFailover
+} = require('../services/unifiedRepository');
+
+const {
+  createRateLimiter
+} = require('../middleware/rateLimit');
+
+const authLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 25,
+  message: 'Too many authentication attempts. Please try again later.'
+});
+
+const adminEmailLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  message: 'Too many credential provisioning requests. Please try again later.'
+});
 
 const router = express.Router();
 
 
 // ============================================
-// FIRESTORE COLLECTION
+// UNIFIED USERS COLLECTION (FIRESTORE / MONGODB FAILOVER)
 // ============================================
 
-const usersCollection =
-  firestore.collection('users');
+const usersCollection = {
+  doc: (id) => getRepositoryCollection('users').doc(id),
+  where: (f, op, v) => getRepositoryCollection('users').where(f, op, v),
+  limit: (n) => getRepositoryCollection('users').limit(n),
+  get: () => getRepositoryCollection('users').get()
+};
 
 
 // ============================================
@@ -85,7 +116,8 @@ function signToken(user) {
       name: user.name,
       email: user.email,
       role: user.role,
-      mustChangePassword: user.mustChangePassword === true
+      mustChangePassword: user.mustChangePassword === true,
+      tokenVersion: typeof user.tokenVersion === 'number' ? user.tokenVersion : 0
     },
     JWT_SECRET,
     {
@@ -109,11 +141,15 @@ function publicUser(user) {
 
   const {
     password,
+    tokenVersion,
     ...rest
   } = user;
 
 
-  return rest;
+  return {
+    ...rest,
+    vivaModeAccess: Boolean(rest.vivaModeAccess)
+  };
 
 }
 
@@ -146,15 +182,10 @@ async function findUserByEmail(email) {
   }
 
 
-  const snapshot =
-    await usersCollection
-      .where(
-        'email',
-        '==',
-        normalizedEmail
-      )
-      .limit(1)
-      .get();
+  const snapshot = await executeWithFailover(
+    () => getRepositoryCollection('users', { forceDb: 'firestore' }).where('email', '==', normalizedEmail).limit(1).get(),
+    () => getRepositoryCollection('users', { forceDb: 'mongodb' }).where('email', '==', normalizedEmail).limit(1).get()
+  );
 
 
   if (snapshot.empty) {
@@ -187,15 +218,10 @@ async function findUserByFirebaseUid(
   }
 
 
-  const snapshot =
-    await usersCollection
-      .where(
-        'firebaseUid',
-        '==',
-        firebaseUid
-      )
-      .limit(1)
-      .get();
+  const snapshot = await executeWithFailover(
+    () => getRepositoryCollection('users', { forceDb: 'firestore' }).where('firebaseUid', '==', firebaseUid).limit(1).get(),
+    () => getRepositoryCollection('users', { forceDb: 'mongodb' }).where('firebaseUid', '==', firebaseUid).limit(1).get()
+  );
 
 
   if (snapshot.empty) {
@@ -221,9 +247,10 @@ async function findUserByFirebaseUid(
 
 async function saveUser(user) {
 
-  await usersCollection
-    .doc(user.id)
-    .set(user);
+  await executeWithFailover(
+    () => getRepositoryCollection('users', { forceDb: 'firestore' }).doc(user.id).set(user),
+    () => getRepositoryCollection('users', { forceDb: 'mongodb' }).doc(user.id).set(user)
+  );
 
 
   return user;
@@ -290,6 +317,7 @@ function isValidEmail(email) {
 
 router.post(
   '/admin/create-user',
+  adminEmailLimiter,
   requireAuth,
   allowRoles('admin'),
   async (req, res) => {
@@ -424,6 +452,9 @@ router.post(
       // Create user object
       // ----------------------------------------
 
+      const temporaryPasswordExpiresAt =
+        new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+
       const user = {
         id: crypto.randomUUID(),
         name: cleanName,
@@ -433,7 +464,9 @@ router.post(
         reliabilityScore: 75,
         authProvider: 'password',
         mustChangePassword: true,
+        temporaryPasswordExpiresAt,
         emailDeliveryStatus: 'pending',
+        emailProvider: getEmailProvider(),
         createdBy: req.user.id,
         createdAt: new Date().toISOString()
       };
@@ -457,7 +490,7 @@ router.post(
         `http://localhost:${process.env.PORT || 5000}`;
 
       try {
-        await sendAccountCreationEmail({
+        const emailResult = await sendAccountCreationEmail({
           name: cleanName,
           email: normalizedEmail,
           role,
@@ -466,12 +499,22 @@ router.post(
         });
 
         console.log(
-          `✓ Account email sent to ${normalizedEmail}`
+          `✓ Account email accepted for ${normalizedEmail}`
         );
 
-        user.emailDeliveryStatus = 'sent';
+        const resolvedProvider = emailResult?.provider || getEmailProvider();
+        const resolvedMessageId = emailResult?.messageId || emailResult?.id || null;
+
+        user.emailDeliveryStatus = 'accepted';
+        user.emailProvider = resolvedProvider;
+        user.emailMessageId = resolvedMessageId;
+        user.emailError = null;
+
         await usersCollection.doc(user.id).update({
-          emailDeliveryStatus: 'sent'
+          emailDeliveryStatus: 'accepted',
+          emailProvider: resolvedProvider,
+          emailMessageId: resolvedMessageId,
+          emailError: null
         }).catch(() => {});
 
         return res.status(201).json({
@@ -479,19 +522,25 @@ router.post(
           message:
             'User account created successfully and login details were emailed.',
           emailSent: true,
+          emailDeliveryStatus: 'accepted',
+          emailProvider: resolvedProvider,
+          emailMessageId: resolvedMessageId,
           user: publicUser(user)
         });
       }
       catch (emailError) {
+        const safeErrMsg = redactEmailSecrets(emailError.message);
         console.error(
           `✕ Could not send account email to ${normalizedEmail}:`,
-          emailError.message
+          safeErrMsg
         );
 
         user.emailDeliveryStatus = 'failed';
+        user.emailError = safeErrMsg;
+
         await usersCollection.doc(user.id).update({
           emailDeliveryStatus: 'failed',
-          emailError: emailError.message
+          emailError: safeErrMsg
         }).catch(() => {});
 
         return res.status(201).json({
@@ -499,7 +548,8 @@ router.post(
           message:
             'User account created, but the temporary credentials email could not be delivered. You may retry delivery using the Resend button.',
           emailSent: false,
-          emailError: emailError.message,
+          emailDeliveryStatus: 'failed',
+          emailError: safeErrMsg,
           user: publicUser(user)
         });
       }
@@ -535,6 +585,7 @@ router.post(
 
 router.post(
   '/admin/resend-credentials/:id',
+  adminEmailLimiter,
   requireAuth,
   allowRoles('admin'),
   async (req, res) => {
@@ -559,10 +610,16 @@ router.post(
       const newPasswordHash = bcrypt.hashSync(newTemporaryPassword, 10);
 
       // 3. Update database record
+      const temporaryPasswordExpiresAt =
+        new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+
       const updateData = {
         password: newPasswordHash,
         mustChangePassword: true,
+        temporaryPasswordExpiresAt,
+        tokenVersion: (typeof user.tokenVersion === 'number' ? user.tokenVersion : 0) + 1,
         emailDeliveryStatus: 'pending',
+        emailProvider: getEmailProvider(),
         credentialsResetAt: new Date().toISOString(),
       };
 
@@ -578,7 +635,7 @@ router.post(
         `http://localhost:${process.env.PORT || 5000}`;
 
       try {
-        await sendAccountCreationEmail({
+        const emailResult = await sendAccountCreationEmail({
           name: user.name,
           email: user.email,
           role: user.role,
@@ -586,9 +643,14 @@ router.post(
           loginUrl,
         });
 
+        const resolvedProvider = emailResult?.provider || getEmailProvider();
+        const resolvedMessageId = emailResult?.messageId || emailResult?.id || null;
+
         if (userDoc.exists) {
           await usersCollection.doc(id).update({
-            emailDeliveryStatus: 'sent',
+            emailDeliveryStatus: 'accepted',
+            emailProvider: resolvedProvider,
+            emailMessageId: resolvedMessageId,
             emailError: null,
           }).catch(() => {});
         }
@@ -596,23 +658,28 @@ router.post(
         return res.json({
           success: true,
           emailSent: true,
+          emailDeliveryStatus: 'accepted',
+          emailProvider: resolvedProvider,
+          emailMessageId: resolvedMessageId,
           message: `Temporary login credentials successfully emailed to ${user.email}.`,
         });
       } catch (emailErr) {
-        console.error(`✕ Failed to dispatch resend email to ${user.email}:`, emailErr.message);
+        const safeErrMsg = redactEmailSecrets(emailErr.message);
+        console.error(`✕ Failed to dispatch resend email to ${user.email}:`, safeErrMsg);
 
         if (userDoc.exists) {
           await usersCollection.doc(id).update({
             emailDeliveryStatus: 'failed',
-            emailError: emailErr.message,
+            emailError: safeErrMsg,
           }).catch(() => {});
         }
 
         return res.status(500).json({
           success: false,
           emailSent: false,
-          message: `Failed to deliver email to ${user.email}: ${emailErr.message}`,
-          emailError: emailErr.message,
+          emailDeliveryStatus: 'failed',
+          message: `Failed to deliver email to ${user.email}: ${safeErrMsg}`,
+          emailError: safeErrMsg,
         });
       }
     } catch (err) {
@@ -636,6 +703,7 @@ router.post(
 
 router.post(
   '/register',
+  authLimiter,
   async (req, res) => {
     try {
       const { name, email, password, role } = req.body;
@@ -650,8 +718,8 @@ router.post(
         return res.status(400).json({ message: 'A valid email address is required' });
       }
 
-      if (!password || String(password).length < 6) {
-        return res.status(400).json({ message: 'Password must be at least 6 characters long' });
+      if (!password || String(password).length < 8) {
+        return res.status(400).json({ message: 'Password must be at least 8 characters long' });
       }
 
       // Role escalation protection: public registration cannot provision admin or lab manager
@@ -688,22 +756,141 @@ router.post(
         reliabilityScore: 75,
         authProvider: 'password',
         mustChangePassword: false,
+        emailDeliveryStatus: 'pending',
+        emailProvider: getEmailProvider(),
         createdAt: new Date().toISOString()
       };
 
       await saveUser(user);
 
+      let emailSent = false;
+      let emailError = null;
+      let emailMessageId = null;
+      let emailDeliveryStatus = 'pending';
+
+      try {
+        const emailResult = await sendNotificationEmail({
+          to: normalizedEmail,
+          subject: 'Welcome to ResourceHub — Account Ready',
+          title: `Welcome, ${cleanName}!`,
+          message: `Your ResourceHub ${assignedRole} account is active and ready. You can now sign in to reserve library study sessions, borrow books, and access campus resources.`,
+          actionUrl: '/login',
+          actionLabel: 'Sign In to ResourceHub',
+          category: 'student_onboarding',
+          isEssential: true
+        });
+        emailSent = true;
+        emailDeliveryStatus = 'accepted';
+        emailMessageId = emailResult?.messageId || null;
+        user.emailDeliveryStatus = 'accepted';
+        user.emailMessageId = emailMessageId;
+        await usersCollection.doc(user.id).update({
+          emailDeliveryStatus: 'accepted',
+          emailMessageId,
+          emailError: null
+        }).catch(() => {});
+      } catch (onboardingErr) {
+        emailError = redactEmailSecrets(onboardingErr.message);
+        emailDeliveryStatus = 'failed';
+        user.emailDeliveryStatus = 'failed';
+        user.emailError = emailError;
+        await usersCollection.doc(user.id).update({
+          emailDeliveryStatus: 'failed',
+          emailError
+        }).catch(() => {});
+      }
+
       const token = signToken(user);
 
       return res.status(201).json({
         success: true,
-        message: 'Account registered successfully',
+        message: emailSent
+          ? 'Account registered successfully and confirmation email sent.'
+          : 'Account registered successfully, but confirmation email could not be delivered.',
+        emailSent,
+        emailDeliveryStatus,
+        emailMessageId,
+        emailError,
         token,
         user: publicUser(user)
       });
     } catch (err) {
       console.error('Registration error:', err);
+      if (isQuotaExhaustedError(err)) {
+        tripQuotaCircuit(err);
+        return res.status(503).json({
+          message: 'Database daily quota temporarily exhausted. Please retry later or use the local Viva Emulator.',
+          code: 'FIRESTORE_QUOTA_EXCEEDED'
+        });
+      }
       return res.status(500).json({ message: err.message || 'Registration failed' });
+    }
+  }
+);
+
+
+// ============================================
+// RESEND ONBOARDING EMAIL (AUTHENTICATED USER)
+// ============================================
+
+router.post(
+  '/resend-onboarding',
+  adminEmailLimiter,
+  requireAuth,
+  async (req, res) => {
+    try {
+      const snapshot = await usersCollection.doc(req.user.id).get();
+      let user = snapshot.exists ? { id: snapshot.id, ...snapshot.data() } : await db.findById('users', req.user.id);
+      if (!user) {
+        return res.status(404).json({ message: 'User account not found' });
+      }
+
+      try {
+        const emailResult = await sendNotificationEmail({
+          to: user.email,
+          subject: 'Welcome to ResourceHub — Account Confirmation',
+          title: `Welcome, ${user.name || 'Member'}!`,
+          message: `Your ResourceHub ${user.role || 'student'} account is active. You can use this account to access the library, reserve study seats, and manage loans.`,
+          actionUrl: '/login',
+          actionLabel: 'Open ResourceHub',
+          category: 'student_onboarding',
+          isEssential: true
+        });
+
+        const resolvedMessageId = emailResult?.messageId || null;
+        if (snapshot.exists) {
+          await usersCollection.doc(user.id).update({
+            emailDeliveryStatus: 'accepted',
+            emailMessageId: resolvedMessageId,
+            emailError: null
+          }).catch(() => {});
+        }
+
+        return res.json({
+          success: true,
+          emailSent: true,
+          emailDeliveryStatus: 'accepted',
+          emailMessageId: resolvedMessageId,
+          message: `Onboarding confirmation email sent to ${user.email}.`
+        });
+      } catch (emailErr) {
+        const safeErrMsg = redactEmailSecrets(emailErr.message);
+        if (snapshot.exists) {
+          await usersCollection.doc(user.id).update({
+            emailDeliveryStatus: 'failed',
+            emailError: safeErrMsg
+          }).catch(() => {});
+        }
+        return res.status(500).json({
+          success: false,
+          emailSent: false,
+          emailDeliveryStatus: 'failed',
+          message: `Failed to deliver onboarding email: ${safeErrMsg}`,
+          emailError: safeErrMsg
+        });
+      }
+    } catch (err) {
+      return res.status(500).json({ message: err.message || 'Could not resend onboarding email' });
     }
   }
 );
@@ -722,6 +909,7 @@ router.post(
 
 router.post(
   '/login',
+  authLimiter,
   async (req, res) => {
 
     try {
@@ -834,6 +1022,25 @@ router.post(
 
 
       // ----------------------------------------
+      // Check temporary password expiry
+      // ----------------------------------------
+
+      if (
+        user.mustChangePassword === true &&
+        user.temporaryPasswordExpiresAt &&
+        new Date(user.temporaryPasswordExpiresAt).getTime() <= Date.now()
+      ) {
+
+        return res.status(403).json({
+          message:
+            'Your temporary password has expired. Please contact an administrator to resend credentials.',
+          code: 'TEMP_PASSWORD_EXPIRED'
+        });
+
+      }
+
+
+      // ----------------------------------------
       // Create JWT
       // ----------------------------------------
 
@@ -865,6 +1072,14 @@ router.post(
         error
       );
 
+      if (isQuotaExhaustedError(error)) {
+        tripQuotaCircuit(error);
+        return res.status(503).json({
+          message:
+            'Database daily quota temporarily exhausted. Please retry later or use the local Viva Emulator.',
+          code: 'FIRESTORE_QUOTA_EXCEEDED'
+        });
+      }
 
       return res.status(500).json({
         message:
@@ -897,6 +1112,7 @@ router.post(
 
 router.post(
   '/change-password',
+  authLimiter,
   requireAuth,
   async (req, res) => {
 
@@ -958,6 +1174,7 @@ router.post(
       // Find Firestore user
       // ----------------------------------------
 
+      const snapshot = await usersCollection.doc(req.user.id).get();
       let user = null;
 
       if (snapshot.exists) {
@@ -1030,6 +1247,12 @@ router.post(
 
         mustChangePassword:
           false,
+
+        temporaryPasswordExpiresAt:
+          null,
+
+        tokenVersion:
+          (typeof user.tokenVersion === 'number' ? user.tokenVersion : 0) + 1,
 
         passwordChangedAt:
           new Date().toISOString()
@@ -1112,6 +1335,7 @@ router.post(
 
 router.post(
   '/google',
+  authLimiter,
   async (req, res) => {
 
     try {
@@ -1352,10 +1576,10 @@ router.get(
       // Firestore
       // ----------------------------------------
 
-      const snapshot =
-        await usersCollection
-          .doc(req.user.id)
-          .get();
+      const snapshot = await executeWithFailover(
+        () => getRepositoryCollection('users', { forceDb: 'firestore' }).doc(req.user.id).get(),
+        () => getRepositoryCollection('users', { forceDb: 'mongodb' }).doc(req.user.id).get()
+      );
 
 
       if (snapshot.exists) {
@@ -1525,6 +1749,87 @@ router.get(
 );
 
 // ============================================
+// TOGGLE USER VIVA MODE ACCESS (ADMIN ONLY)
+// ============================================
+router.patch(
+  '/users/:id/viva-access',
+  requireAuth,
+  allowRoles('admin'),
+  async (req, res) => {
+    try {
+      const userId = String(req.params.id || '').trim();
+      if (!userId) {
+        return res.status(400).json({ message: 'User ID is required' });
+      }
+      const doc = await executeWithFailover(
+        () => getRepositoryCollection('users', { forceDb: 'firestore' }).doc(userId).get(),
+        () => getRepositoryCollection('users', { forceDb: 'mongodb' }).doc(userId).get()
+      );
+      if (!doc.exists) {
+        return res.status(404).json({ message: 'User not found' });
+      }
+      if (typeof req.body?.vivaModeAccess !== 'boolean') {
+        return res.status(400).json({ message: 'vivaModeAccess boolean is required' });
+      }
+      const nextAccess = req.body.vivaModeAccess;
+      const updatedAt = new Date().toISOString();
+      const patch = { vivaModeAccess: nextAccess, updatedAt };
+      await executeWithFailover(
+        () => getRepositoryCollection('users', { forceDb: 'firestore' }).doc(userId).update(patch),
+        () => getRepositoryCollection('users', { forceDb: 'mongodb' }).doc(userId).update(patch)
+      );
+      // Record in durable SyncJournal and keep secondary MongoDB replica synchronized
+      const mergedUser = { id: doc.id, ...doc.data(), ...patch };
+      try {
+        const { recordMutation } = require('../services/syncService');
+        await recordMutation({
+          collectionName: 'users',
+          docId: userId,
+          operation: 'update',
+          data: mergedUser,
+          sourceDb: 'firestore'
+        });
+      } catch {
+        // Non-blocking if journal model unavailable in unit tests
+      }
+      try {
+        const { isMongoConnected } = require('../mongodb');
+        if (isMongoConnected()) {
+          await getRepositoryCollection('users', { forceDb: 'mongodb' }).doc(userId).update(patch);
+        }
+      } catch {
+        // Primary write already succeeded; failover journal handles offline replica
+      }
+
+      // Publish authenticated, user-specific permission update to all active SSE sessions of this user
+      try {
+        const { emitSseToUser } = require('../services/notificationService');
+        emitSseToUser(userId, 'USER_PERMISSIONS_UPDATED', {
+          type: 'USER_PERMISSIONS_UPDATED',
+          userId,
+          vivaModeAccess: nextAccess,
+          updatedAt
+        });
+      } catch {
+        // Ignore SSE emission failures
+      }
+
+      const updatedUser = publicUser(mergedUser);
+      return res.json({
+        success: true,
+        message: `Viva Mode access ${nextAccess ? 'enabled' : 'disabled'} for ${updatedUser.email || updatedUser.name}`,
+        user: updatedUser
+      });
+    } catch (error) {
+      console.error('Toggle viva access error:', error);
+      return res.status(500).json({
+        message: error.message || 'Could not update Viva Mode access'
+      });
+    }
+  }
+);
+
+// ============================================
 // DELETE USER
 // ============================================
 //
@@ -1677,9 +1982,27 @@ router.delete(
 // Safe signout endpoint. Allowed even if mustChangePassword === true.
 // ============================================
 
+async function revokeSessionFromHeader(req) {
+  try {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+    if (!token) return;
+    const payload = jwt.verify(token, JWT_SECRET);
+    if (!payload?.id) return;
+    const doc = await usersCollection.doc(payload.id).get();
+    if (doc.exists) {
+      const currentVersion = typeof doc.data()?.tokenVersion === 'number' ? doc.data().tokenVersion : 0;
+      await usersCollection.doc(payload.id).update({ tokenVersion: currentVersion + 1 });
+    }
+  } catch {
+    // Best-effort revocation; logout must always succeed cleanly
+  }
+}
+
 router.post(
   '/logout',
-  (req, res) => {
+  async (req, res) => {
+    await revokeSessionFromHeader(req);
     return res.json({
       success: true,
       message: 'Logged out successfully'
@@ -1689,7 +2012,8 @@ router.post(
 
 router.get(
   '/logout',
-  (req, res) => {
+  async (req, res) => {
+    await revokeSessionFromHeader(req);
     return res.json({
       success: true,
       message: 'Logged out successfully'

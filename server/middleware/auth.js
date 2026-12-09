@@ -73,15 +73,16 @@ async function getAuthoritativeUser(userId) {
 
   // 1. Authoritative Firestore record
   try {
-    const { firestore } = require('../firebase');
-    if (firestore && typeof firestore.collection === 'function') {
-      const doc = await firestore.collection('users').doc(userId).get();
-      if (doc && doc.exists) {
-        return { id: doc.id, ...doc.data() };
-      }
+    const { getRepositoryCollection, executeWithFailover } = require('../services/unifiedRepository');
+    const doc = await executeWithFailover(
+      () => getRepositoryCollection('users', { forceDb: 'firestore' }).doc(userId).get(),
+      () => getRepositoryCollection('users', { forceDb: 'mongodb' }).doc(userId).get()
+    );
+    if (doc && doc.exists) {
+      return { id: doc.id, ...doc.data() };
     }
   } catch (err) {
-    // Firestore unavailable or failed
+    // Primary and failover unavailable or failed
   }
 
   // 2. Fallback to db persistence layer
@@ -112,10 +113,20 @@ async function enforcePasswordChange(req, res, next) {
 
   try {
     // Check authoritative user record to prevent stale JWT claim bypass
-    const authoritativeUser = await getAuthoritativeUser(req.user.id);
-    const mustChange = authoritativeUser
-      ? authoritativeUser.mustChangePassword === true
-      : req.user.mustChangePassword === true;
+    const authoritativeUser = req.currentUser || await getAuthoritativeUser(req.user.id);
+    if (!authoritativeUser) {
+      return res.status(401).json({
+        message: 'Account no longer exists or session is invalid'
+      });
+    }
+
+    if (authoritativeUser.disabled === true || authoritativeUser.status === 'disabled') {
+      return res.status(403).json({
+        message: 'Account is disabled. Contact an administrator.'
+      });
+    }
+
+    const mustChange = authoritativeUser.mustChangePassword === true;
 
     if (mustChange) {
       return res.status(403).json({
@@ -124,9 +135,8 @@ async function enforcePasswordChange(req, res, next) {
       });
     }
 
-    if (authoritativeUser) {
-      req.currentUser = authoritativeUser;
-    }
+    req.currentUser = authoritativeUser;
+    req.user.role = authoritativeUser.role || req.user.role;
 
     return next();
   } catch (err) {
@@ -162,8 +172,33 @@ async function requireAuth(req, res, next) {
         JWT_SECRET
       );
 
+    const authoritativeUser = await getAuthoritativeUser(payload.id);
+    if (!authoritativeUser) {
+      return res.status(401).json({
+        message: 'Account no longer exists or session is invalid'
+      });
+    }
 
-    req.user = payload;
+    if (authoritativeUser.disabled === true || authoritativeUser.status === 'disabled') {
+      return res.status(403).json({
+        message: 'Account is disabled. Contact an administrator.'
+      });
+    }
+
+    const expectedVersion = typeof authoritativeUser.tokenVersion === 'number' ? authoritativeUser.tokenVersion : 0;
+    const tokenVersion = typeof payload.tokenVersion === 'number' ? payload.tokenVersion : 0;
+    if (tokenVersion !== expectedVersion) {
+      return res.status(401).json({
+        message: 'Session has been revoked. Please sign in again.'
+      });
+    }
+
+    req.currentUser = authoritativeUser;
+    req.user = {
+      ...payload,
+      role: authoritativeUser.role || payload.role,
+      vivaModeAccess: Boolean(authoritativeUser.vivaModeAccess)
+    };
 
   } catch (err) {
 

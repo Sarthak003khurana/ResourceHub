@@ -38,6 +38,7 @@ const {
   calculateConditionFine
 } = require('../utils/fineCalculator');
 const eventHub = require('../utils/eventEmitter');
+const { NOTIFICATION_EVENT_TYPES, enqueueOutboxEvent } = require('../services/notificationOutboxService');
 
 const router = express.Router();
 
@@ -55,21 +56,64 @@ const BOOK_LOAN_DAYS = 14;
 
 const firestore =
   admin.firestore();
+const { getRepositoryCollection } = require('../services/unifiedRepository');
 
-const reservationsCollection =
-  firestore.collection('reservations');
+function makeUnifiedCol(name) {
+  return {
+    doc: (id) => getRepositoryCollection(name).doc(id),
+    where: (f, op, v) => getRepositoryCollection(name).where(f, op, v),
+    orderBy: (f, d) => getRepositoryCollection(name).orderBy(f, d),
+    limit: (n) => getRepositoryCollection(name).limit(n),
+    get: () => getRepositoryCollection(name).get()
+  };
+}
 
-const itemsCollection =
-  firestore.collection('items');
+const reservationsCollection = makeUnifiedCol('reservations');
 
-const usersCollection =
-  firestore.collection('users');
+const itemsCollection = makeUnifiedCol('items');
 
-const finesCollection =
-  firestore.collection('fines');
+const usersCollection = makeUnifiedCol('users');
 
-const { mongoose } = require('../mongodb');
+const finesCollection = makeUnifiedCol('fines');
+
+const waitlistCollection = makeUnifiedCol('waitlist');
+
+async function notifyTopResourceWaitlist(item) {
+  if (!item?.id) return;
+  try {
+    const snap = await waitlistCollection.where('itemId', '==', item.id).get();
+    if (snap.empty) return;
+    const candidates = snap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .filter((w) => !w.status || w.status === 'waiting' || w.status === 'active')
+      .sort((a, b) => Number(b.priorityScore || 0) - Number(a.priorityScore || 0));
+    const top = candidates[0];
+    if (!top || !top.userId) return;
+    await enqueueOutboxEvent(null, {
+      eventType: NOTIFICATION_EVENT_TYPES.RESOURCE_WAITLIST_AVAILABLE,
+      recipientUserId: top.userId,
+      resourceId: item.id,
+      waitlistId: top.id,
+      deduplicationKey: `${top.id}_${Date.now()}`,
+      payload: {
+        itemTitle: item.title || 'Requested Resource',
+        itemType: item.type || 'book',
+        itemId: item.id
+      }
+    });
+  } catch (err) {
+    console.warn('Waitlist notification skipped:', err.message);
+  }
+}
+
+const { mongoose, getMongoStatus } = require('../mongodb');
 const Book = require('../models/Book');
+const { parseReservationRange, rangesOverlap } = require('../utils/dateHelper');
+
+function isMongoConfiguredAndDown() {
+  const status = getMongoStatus();
+  return status.isConfigured && !status.isConnected;
+}
 
 
 // ============================================
@@ -89,18 +133,6 @@ async function findItemById(itemId) {
     return { id: itemDoc.id, ...itemDoc.data() };
   }
   return null;
-}
-
-function rangesOverlap(
-  aStart,
-  aEnd,
-  bStart,
-  bEnd
-) {
-  return (
-    aStart <= bEnd &&
-    bStart <= aEnd
-  );
 }
 
 
@@ -323,6 +355,18 @@ router.post(
       }
 
 
+      if (isMongoConfiguredAndDown()) {
+        return res.status(503).json({
+          message: 'Book catalog database is temporarily unavailable. Please try again shortly.'
+        });
+      }
+
+      if (item.status === 'maintenance') {
+        return res.status(409).json({
+          message: 'This resource is currently under maintenance and cannot be reserved.'
+        });
+      }
+
       const now =
         new Date();
 
@@ -424,117 +468,15 @@ router.post(
       // ========================================
 
       else {
-
-        if (
-          !startDate ||
-          !endDate
-        ) {
-
+        const parsedRange = parseReservationRange(startDate, endDate);
+        if (!parsedRange.valid) {
           return res.status(400).json({
-            message:
-              'startDate and endDate are required for equipment bookings'
+            message: parsedRange.message
           });
-
         }
 
-
-        start =
-          new Date(startDate);
-
-        end =
-          new Date(endDate);
-
-
-        // --------------------------------------
-        // Validate dates
-        // --------------------------------------
-
-        if (
-          Number.isNaN(
-            start.getTime()
-          ) ||
-          Number.isNaN(
-            end.getTime()
-          )
-        ) {
-
-          return res.status(400).json({
-            message:
-              'Invalid startDate or endDate'
-          });
-
-        }
-
-
-        if (end <= start) {
-
-          return res.status(400).json({
-            message:
-              'endDate must be after startDate'
-          });
-
-        }
-
-
-        // --------------------------------------
-        // Check existing active reservations
-        // --------------------------------------
-
-        const reservationSnapshot =
-          await reservationsCollection
-            .where(
-              'itemId',
-              '==',
-              itemId
-            )
-            .where(
-              'status',
-              '==',
-              'active'
-            )
-            .get();
-
-
-        const hasConflict =
-          reservationSnapshot.docs.some(
-            doc => {
-
-              const existing =
-                doc.data();
-
-
-              const existingStart =
-                new Date(
-                  existing.startDate
-                ).getTime();
-
-
-              const existingEnd =
-                new Date(
-                  existing.endDate
-                ).getTime();
-
-
-              return rangesOverlap(
-                start.getTime(),
-                end.getTime(),
-                existingStart,
-                existingEnd
-              );
-
-            }
-          );
-
-
-        if (hasConflict) {
-
-          return res.status(409).json({
-            message:
-              'This time slot conflicts with an existing booking'
-          });
-
-        }
-
+        start = parsedRange.start;
+        end = parsedRange.end;
       }
 
 
@@ -611,11 +553,13 @@ router.post(
       //
       // ========================================
 
+      let mongoUpdatedBook = null;
+
       if (item.type === 'book') {
         if (mongoose.connection.readyState === 1) {
           // Atomic MongoDB loan operation: decrements availableQuantity safely
           const updatedBook = await Book.findOneAndUpdate(
-            { id: item.id, availableQuantity: { $gt: 0 } },
+            { id: item.id, status: { $ne: 'maintenance' }, availableQuantity: { $gt: 0 } },
             {
               $inc: { availableQuantity: -1 },
               $set: { updatedAt: new Date().toISOString() }
@@ -632,12 +576,39 @@ router.post(
 
           if (updatedBook.availableQuantity === 0 && updatedBook.status === 'available') {
             await Book.updateOne({ id: item.id }, { $set: { status: 'borrowed' } });
+            updatedBook.status = 'borrowed';
           }
 
-          // Save reservation in Firestore
-          await reservationsCollection
-            .doc(reservationId)
-            .set(reservation);
+          mongoUpdatedBook = updatedBook;
+
+          // Save reservation in Firestore with compensating rollback on failure
+          try {
+            await reservationsCollection
+              .doc(reservationId)
+              .set(reservation);
+          } catch (firestoreErr) {
+            try {
+              await Book.findOneAndUpdate(
+                { id: item.id },
+                {
+                  $inc: { availableQuantity: 1 },
+                  $set: { status: 'available', updatedAt: new Date().toISOString() }
+                }
+              );
+            } catch (compErr) {
+              console.error('CRITICAL: MongoDB compensation failed after Firestore reservation error:', {
+                itemId: item.id,
+                reservationId,
+                error: compErr.message
+              });
+              eventHub.emit('audit:log', {
+                action: 'INVENTORY_COMPENSATION_FAILED',
+                userId: req.user.id,
+                details: { itemId: item.id, reservationId, error: compErr.message }
+              });
+            }
+            throw firestoreErr;
+          }
         } else {
           await firestore.runTransaction(
             async transaction => {
@@ -730,11 +701,53 @@ router.post(
       // ========================================
 
       else {
+        // Atomic Firestore transaction for equipment conflict detection + creation
+        try {
+          await firestore.runTransaction(async (transaction) => {
+            const itemRef = itemsCollection.doc(itemId);
+            const latestItemDoc = await transaction.get(itemRef);
+            if (!latestItemDoc.exists) {
+              const err = new Error('Resource not found');
+              err.statusCode = 404;
+              throw err;
+            }
+            if (latestItemDoc.data().status === 'maintenance') {
+              const err = new Error('This resource is currently under maintenance and cannot be reserved.');
+              err.statusCode = 409;
+              throw err;
+            }
 
-        await reservationsCollection
-          .doc(reservationId)
-          .set(reservation);
+            const activeQuery = reservationsCollection
+              .where('itemId', '==', itemId)
+              .where('status', '==', 'active');
+            const reservationSnapshot = await transaction.get(activeQuery);
 
+            const hasConflict = reservationSnapshot.docs.some((doc) => {
+              const existing = doc.data();
+              const existingStart = new Date(existing.startDate).getTime();
+              const existingEnd = new Date(existing.endDate).getTime();
+              return rangesOverlap(
+                start.getTime(),
+                end.getTime(),
+                existingStart,
+                existingEnd
+              );
+            });
+
+            if (hasConflict) {
+              const err = new Error('This time slot conflicts with an existing booking');
+              err.statusCode = 409;
+              throw err;
+            }
+
+            transaction.set(reservationsCollection.doc(reservationId), reservation);
+          });
+        } catch (txError) {
+          if (txError.statusCode) {
+            return res.status(txError.statusCode).json({ message: txError.message });
+          }
+          throw txError;
+        }
       }
 
 
@@ -751,41 +764,27 @@ router.post(
       // for books.
 
       if (item.type === 'book') {
+        if (mongoUpdatedBook) {
+          response = {
+            ...response,
+            quantity: Number(mongoUpdatedBook.quantity ?? 1),
+            availableQuantity: Number(mongoUpdatedBook.availableQuantity ?? 0)
+          };
+        } else {
+          const updatedItemDoc =
+            await itemsCollection
+              .doc(item.id)
+              .get();
 
-        const updatedItemDoc =
-          await itemsCollection
-            .doc(item.id)
-            .get();
-
-
-        if (
-          updatedItemDoc.exists
-        ) {
-
-          const updatedItem =
-            updatedItemDoc.data();
-
-
-          response =
-            {
+          if (updatedItemDoc.exists) {
+            const updatedItem = updatedItemDoc.data();
+            response = {
               ...response,
-
-              quantity:
-                Number(
-                  updatedItem.quantity ??
-                  1
-                ),
-
-              availableQuantity:
-                Number(
-                  updatedItem.availableQuantity ??
-                  0
-                )
-
+              quantity: Number(updatedItem.quantity ?? 1),
+              availableQuantity: Number(updatedItem.availableQuantity ?? 0)
             };
-
+          }
         }
-
       }
 
 
@@ -794,6 +793,23 @@ router.post(
         reservation: response,
         user: req.user
       });
+
+      enqueueOutboxEvent(null, {
+        eventType: item.type === 'book'
+          ? NOTIFICATION_EVENT_TYPES.BOOK_BORROWED
+          : NOTIFICATION_EVENT_TYPES.EQUIPMENT_BOOKING_CONFIRMED,
+        recipientUserId: req.user.id,
+        reservationId: reservation.id,
+        resourceId: item.id,
+        deduplicationKey: reservation.id,
+        payload: {
+          itemTitle: item.title,
+          itemType: item.type,
+          startDate: reservation.startDate,
+          dueDate: reservation.dueDate || reservation.endDate,
+          endDate: reservation.endDate
+        }
+      }).catch((err) => console.warn('Outbox enqueue warning (create reservation):', err.message));
 
       res.status(201).json(
         response
@@ -944,6 +960,29 @@ router.post(
         damageDescription
       } = req.body;
 
+      let parsedCondition = null;
+      if (conditionRating !== undefined && conditionRating !== null && conditionRating !== '') {
+        parsedCondition = Number(conditionRating);
+        if (!Number.isFinite(parsedCondition) || parsedCondition < 1 || parsedCondition > 10) {
+          return res.status(400).json({
+            message: 'conditionRating must be a number between 1 and 10'
+          });
+        }
+      }
+
+      if (isMongoConfiguredAndDown()) {
+        return res.status(503).json({
+          message: 'Book catalog database is temporarily unavailable. Please try again shortly.'
+        });
+      }
+
+      const isManager = ADMIN_ROLES.includes(req.user.role);
+      const beforeCondition = Number(reservation.conditionBefore ?? 10);
+      const effectiveCondition =
+        parsedCondition != null
+          ? (isManager ? parsedCondition : Math.min(parsedCondition, beforeCondition))
+          : beforeCondition;
+
 
       // ----------------------------------------
       // Get item
@@ -970,6 +1009,10 @@ router.post(
       // CALCULATE LATE FEE
       // ========================================
 
+      const dailyFineRate = Number.isFinite(Number(item.finePerDay))
+        ? Number(item.finePerDay)
+        : (item.type === 'equipment' ? 10 : 3);
+
       const lateFee =
         calculateLateFee({
 
@@ -979,13 +1022,13 @@ router.post(
           returnedAt,
 
           dailyRate:
-            item.finePerDay,
+            dailyFineRate,
 
           graceDays:
             1,
 
           cap:
-            item.finePerDay *
+            dailyFineRate *
             25
 
         });
@@ -996,15 +1039,15 @@ router.post(
       // ========================================
 
       const conditionFine =
-        conditionRating != null
+        parsedCondition != null
 
           ? calculateConditionFine({
 
               ratingBefore:
-                reservation.conditionBefore,
+                beforeCondition,
 
               ratingAfter:
-                conditionRating
+                effectiveCondition
 
             })
 
@@ -1017,30 +1060,40 @@ router.post(
 
 
       // ========================================
-      // UPDATE RESERVATION
+      // ATOMIC RESERVATION RETURN TRANSITION
       // ========================================
 
-      await reservationsCollection
-        .doc(reservation.id)
-        .update({
+      try {
+        await firestore.runTransaction(async (transaction) => {
+          const resRef = reservationsCollection.doc(reservation.id);
+          const latestResDoc = await transaction.get(resRef);
+          if (!latestResDoc.exists) {
+            const err = new Error('Reservation not found');
+            err.statusCode = 404;
+            throw err;
+          }
+          if (latestResDoc.data().status !== 'active') {
+            const err = new Error('This reservation is not active');
+            err.statusCode = 409;
+            throw err;
+          }
 
-          status:
-            'completed',
-
-          returnedAt,
-
-          conditionAfter:
-            conditionRating ??
-            reservation.conditionBefore,
-
-          fineCalculated:
-            totalFine,
-
-          damageDescription:
-            damageDescription ||
-            null
-
+          transaction.update(resRef, {
+            status: 'completed',
+            returnedAt,
+            conditionAfter: effectiveCondition,
+            borrowerReportedCondition: !isManager && parsedCondition != null ? parsedCondition : null,
+            pendingConditionReview: !isManager && parsedCondition != null && parsedCondition < beforeCondition,
+            fineCalculated: totalFine,
+            damageDescription: damageDescription ? String(damageDescription).trim() : null
+          });
         });
+      } catch (txErr) {
+        if (txErr.statusCode) {
+          return res.status(txErr.statusCode).json({ message: txErr.message });
+        }
+        throw txErr;
+      }
 
 
       // ========================================
@@ -1055,29 +1108,44 @@ router.post(
       //
       // ========================================
 
+      let mongoReturnedBook = null;
+
       if (item.type === 'book') {
         if (mongoose.connection.readyState === 1) {
-          const bookDoc = await Book.findOne({ id: item.id });
-          if (bookDoc) {
-            const totalQty = Math.max(1, Number(bookDoc.quantity ?? 1));
-            const curAvail = Math.max(0, Number(bookDoc.availableQuantity ?? 0));
-            const newAvail = Math.min(totalQty, curAvail + 1);
-            const newStatus = newAvail > 0
-              ? (bookDoc.status === 'maintenance' ? 'maintenance' : 'available')
-              : 'borrowed';
-            const newCondition = conditionRating != null ? Number(conditionRating) : bookDoc.conditionRating;
+          const updatedBook = await Book.findOneAndUpdate(
+            { id: item.id },
+            {
+              $inc: { availableQuantity: 1 },
+              $set: { updatedAt: new Date().toISOString() }
+            },
+            { new: true }
+          );
+
+          if (updatedBook) {
+            const totalQty = Math.max(1, Number(updatedBook.quantity ?? 1));
+            const clampedAvail = Math.min(totalQty, Math.max(0, Number(updatedBook.availableQuantity ?? 1)));
+            const nextStatus = updatedBook.status === 'maintenance'
+              ? 'maintenance'
+              : (clampedAvail > 0 ? 'available' : 'borrowed');
+            const nextCondition = isManager && parsedCondition != null
+              ? parsedCondition
+              : (parsedCondition != null ? Math.min(Number(updatedBook.conditionRating ?? 10), effectiveCondition) : updatedBook.conditionRating);
 
             await Book.updateOne(
               { id: item.id },
               {
                 $set: {
-                  availableQuantity: newAvail,
-                  status: newStatus,
-                  conditionRating: newCondition,
+                  availableQuantity: clampedAvail,
+                  status: nextStatus,
+                  conditionRating: nextCondition,
                   updatedAt: new Date().toISOString()
                 }
               }
             );
+            mongoReturnedBook = {
+              quantity: totalQty,
+              availableQuantity: clampedAvail
+            };
           }
         } else {
           await firestore.runTransaction(
@@ -1191,37 +1259,39 @@ router.post(
               : 'Condition damage';
 
 
-        await finesCollection
-          .doc(fineId)
-          .set({
+        const existingFineSnap = await finesCollection
+          .where('reservationId', '==', reservation.id)
+          .limit(1)
+          .get();
 
-            id:
-              fineId,
-
-            userId:
-              reservation.userId,
-
-            reservationId:
-              reservation.id,
-
-            itemTitle:
-              item.title,
-
-            amount:
-              totalFine,
-
+        if (existingFineSnap.empty) {
+          const fineRecord = {
+            id: fineId,
+            userId: reservation.userId,
+            reservationId: reservation.id,
+            itemTitle: item.title,
+            amount: totalFine,
             reason,
-
-            paid:
-              false,
-
-            status:
-              'unpaid',
-
-            createdAt:
-              new Date().toISOString()
-
-          });
+            paid: false,
+            status: 'unpaid',
+            createdAt: new Date().toISOString()
+          };
+          await finesCollection.doc(fineId).set(fineRecord);
+          eventHub.emit('fine:assessed', fineRecord);
+          enqueueOutboxEvent(null, {
+            eventType: NOTIFICATION_EVENT_TYPES.FINE_ASSESSED,
+            recipientUserId: reservation.userId,
+            reservationId: reservation.id,
+            resourceId: item.id,
+            deduplicationKey: fineId,
+            payload: {
+              fineId,
+              itemTitle: item.title,
+              amount: totalFine,
+              reason
+            }
+          }).catch((err) => console.warn('Outbox enqueue warning (fine assessed):', err.message));
+        }
 
       }
 
@@ -1299,42 +1369,44 @@ router.post(
       if (
         item.type === 'book'
       ) {
+        if (mongoReturnedBook) {
+          quantity = mongoReturnedBook.quantity;
+          availableQuantity = mongoReturnedBook.availableQuantity;
+        } else {
+          const updatedItemDoc =
+            await itemsCollection
+              .doc(item.id)
+              .get();
 
-        const updatedItemDoc =
-          await itemsCollection
-            .doc(item.id)
-            .get();
-
-
-        if (
-          updatedItemDoc.exists
-        ) {
-
-          const updatedItem =
-            updatedItemDoc.data();
-
-
-          quantity =
-            Number(
-              updatedItem.quantity ??
-              1
-            );
-
-
-          availableQuantity =
-            Number(
-              updatedItem.availableQuantity ??
-              0
-            );
-
+          if (updatedItemDoc.exists) {
+            const updatedItem = updatedItemDoc.data();
+            quantity = Number(updatedItem.quantity ?? 1);
+            availableQuantity = Number(updatedItem.availableQuantity ?? 0);
+          }
         }
-
       }
 
 
       // ========================================
       // RESPONSE
       // ========================================
+
+      if (item.type === 'book') {
+        enqueueOutboxEvent(null, {
+          eventType: NOTIFICATION_EVENT_TYPES.BOOK_RETURNED,
+          recipientUserId: reservation.userId,
+          reservationId: reservation.id,
+          resourceId: item.id,
+          deduplicationKey: `${reservation.id}_returned`,
+          payload: {
+            itemTitle: item.title,
+            totalFine,
+            lateFee,
+            conditionFine
+          }
+        }).catch((err) => console.warn('Outbox enqueue warning (book returned):', err.message));
+      }
+      notifyTopResourceWaitlist(item).catch(() => {});
 
       res.json({
 
@@ -1485,25 +1557,57 @@ router.post(
       // ========================================
 
       if (item.type === 'book') {
-        if (mongoose.connection.readyState === 1) {
-          await reservationsCollection
-            .doc(reservation.id)
-            .update({
-              status: 'cancelled',
-              cancelledAt: new Date().toISOString()
-            });
+        if (isMongoConfiguredAndDown()) {
+          return res.status(503).json({
+            message: 'Book catalog database is temporarily unavailable. Please try again shortly.'
+          });
+        }
 
-          const bookDoc = await Book.findOne({ id: reservation.itemId });
-          if (bookDoc) {
-            const totalQty = Math.max(1, Number(bookDoc.quantity ?? 1));
-            const curAvail = Math.max(0, Number(bookDoc.availableQuantity ?? 0));
-            const newAvail = Math.min(totalQty, curAvail + 1);
+        if (mongoose.connection.readyState === 1) {
+          try {
+            await firestore.runTransaction(async (transaction) => {
+              const resRef = reservationsCollection.doc(reservation.id);
+              const latestResDoc = await transaction.get(resRef);
+              if (!latestResDoc.exists) {
+                const err = new Error('Reservation not found');
+                err.statusCode = 404;
+                throw err;
+              }
+              if (latestResDoc.data().status !== 'active') {
+                const err = new Error('This reservation is not active');
+                err.statusCode = 409;
+                throw err;
+              }
+              transaction.update(resRef, {
+                status: 'cancelled',
+                cancelledAt: new Date().toISOString()
+              });
+            });
+          } catch (txErr) {
+            if (txErr.statusCode) {
+              return res.status(txErr.statusCode).json({ message: txErr.message });
+            }
+            throw txErr;
+          }
+
+          const updatedBook = await Book.findOneAndUpdate(
+            { id: reservation.itemId },
+            {
+              $inc: { availableQuantity: 1 },
+              $set: { updatedAt: new Date().toISOString() }
+            },
+            { new: true }
+          );
+          if (updatedBook) {
+            const totalQty = Math.max(1, Number(updatedBook.quantity ?? 1));
+            const clampedAvail = Math.min(totalQty, Math.max(0, Number(updatedBook.availableQuantity ?? 1)));
+            const nextStatus = updatedBook.status === 'maintenance' ? 'maintenance' : 'available';
             await Book.updateOne(
               { id: reservation.itemId },
               {
                 $set: {
-                  availableQuantity: newAvail,
-                  status: 'available',
+                  availableQuantity: clampedAvail,
+                  status: nextStatus,
                   updatedAt: new Date().toISOString()
                 }
               }
@@ -1626,8 +1730,24 @@ router.post(
 
           });
 
+        enqueueOutboxEvent(null, {
+          eventType: NOTIFICATION_EVENT_TYPES.EQUIPMENT_BOOKING_CANCELLED,
+          recipientUserId: reservation.userId,
+          reservationId: reservation.id,
+          resourceId: reservation.itemId,
+          deduplicationKey: `${reservation.id}_cancelled`,
+          payload: {
+            itemTitle: item?.title || reservation.itemTitle || 'Lab Equipment',
+            startDate: reservation.startDate,
+            endDate: reservation.endDate
+          }
+        }).catch((err) => console.warn('Outbox enqueue warning (equipment cancel):', err.message));
+
       }
 
+      if (item) {
+        notifyTopResourceWaitlist(item).catch(() => {});
+      }
 
       res.json({
 

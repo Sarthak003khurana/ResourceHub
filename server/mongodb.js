@@ -58,6 +58,19 @@ function normalizeMongoUri(raw) {
   return `${scheme}${encodedUser}:${encodedPass}@${hostAndBeyond}`;
 }
 
+function extractDbNameFromUri(uri) {
+  if (!uri) return process.env.MONGODB_DB_NAME || 'resourcehub';
+  const idx = uri.lastIndexOf('@');
+  const after = idx >= 0 ? uri.slice(idx + 1) : uri;
+  const slash = after.indexOf('/');
+  if (slash === -1) return process.env.MONGODB_DB_NAME || 'resourcehub';
+  const dbPart = after.slice(slash + 1).split('?')[0].trim();
+  if (!dbPart || dbPart.toLowerCase() === 'test') {
+    return process.env.MONGODB_DB_NAME || 'resourcehub';
+  }
+  return dbPart;
+}
+
 async function initMongoDB() {
   const rawUri = process.env.MONGODB_URI || process.env.MONGO_URI;
 
@@ -67,63 +80,86 @@ async function initMongoDB() {
   }
 
   const uri = normalizeMongoUri(rawUri);
+  const targetDbName = extractDbNameFromUri(uri);
 
   // Reuse active connection if already connected
   if (mongoose.connection.readyState === 1) {
     isConnected = true;
     connectionError = null;
-    return { isConnected: true, status: 'connected' };
+    return { isConnected: true, status: 'connected', dbName: mongoose.connection.name || targetDbName };
   }
 
-  try {
-    await mongoose.connect(uri, {
-      dbName: 'resourcehub', // Explicitly locks target database to 'resourcehub'
-      serverSelectionTimeoutMS: 5000,
-      connectTimeoutMS: 10000,
-      socketTimeoutMS: 45000,
-      maxPoolSize: 10
-    });
-
-    isConnected = true;
-    connectionError = null;
-    const targetDb = mongoose.connection.name || 'resourcehub';
-    console.log(`✓ MongoDB Atlas connected successfully (Cluster0 / Database: ${targetDb})`);
+  const maxAttempts = 3;
+  let lastErr = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
-      const { ensureBooksMigrated } = require('./migrate-books-to-mongo');
-      ensureBooksMigrated().catch(err => {
-        console.warn('Post-connect migration check notice:', err.message);
+      await mongoose.connect(uri, {
+        dbName: targetDbName, // Uses URI db name or 'resourcehub' (never 'test')
+        serverSelectionTimeoutMS: 10000,
+        connectTimeoutMS: 10000,
+        socketTimeoutMS: 45000
       });
-    } catch {}
-    return { isConnected: true, status: 'connected', dbName: targetDb };
-  } catch (err) {
-    isConnected = false;
-    const safeError = sanitizeCredentials(`${err.name}: ${err.message}`);
-    connectionError = safeError;
-    console.warn(`⚠️ MongoDB Atlas connection notice: ${safeError}. Core services continue.`);
-    return { isConnected: false, status: 'error', error: safeError };
+
+      isConnected = true;
+      connectionError = null;
+      const targetDb = mongoose.connection.name || 'resourcehub';
+      console.log(`✓ MongoDB Atlas connected successfully (Cluster0 / Database: ${targetDb})`);
+      try {
+        const { ensureBooksMigrated } = require('./migrate-books-to-mongo');
+        ensureBooksMigrated().catch(err => {
+          console.warn('Post-connect migration check notice:', err.message);
+        });
+      } catch {}
+      return { isConnected: true, status: 'connected', dbName: targetDb };
+    } catch (err) {
+      lastErr = err;
+      const isTransient =
+        err?.name === 'MongooseServerSelectionError' ||
+        err?.name === 'MongoNetworkTimeoutError' ||
+        /timed out/i.test(String(err?.message || ''));
+      if (isTransient && attempt < maxAttempts) {
+        try { await mongoose.disconnect(); } catch {}
+        await new Promise((r) => setTimeout(r, 1000));
+        continue;
+      }
+      break;
+    }
   }
+
+  isConnected = false;
+  const safeError = sanitizeCredentials(`${lastErr?.name || 'Error'}: ${lastErr?.message || 'Connection failed'}`);
+  connectionError = safeError;
+  console.warn(`⚠️ MongoDB Atlas connection notice: ${safeError}. Core services continue.`);
+  return { isConnected: false, status: 'error', error: safeError };
 }
 
 function getMongoStatus() {
   const uriConfigured = !!(process.env.MONGODB_URI || process.env.MONGO_URI);
   const readyState = mongoose.connection.readyState;
   const stateNames = ['disconnected', 'connected', 'connecting', 'disconnecting'];
+  const targetDb = extractDbNameFromUri(normalizeMongoUri(process.env.MONGODB_URI || process.env.MONGO_URI || ''));
 
   return {
     isConfigured: uriConfigured,
     isConnected: readyState === 1,
-    targetDatabase: 'resourcehub',
-    activeDatabase: mongoose.connection.name || (readyState === 1 ? 'resourcehub' : null),
+    targetDatabase: targetDb,
+    activeDatabase: mongoose.connection.name || (readyState === 1 ? targetDb : null),
     error: connectionError,
     readyState,
     readyStateName: stateNames[readyState] || 'unknown'
   };
 }
 
+function isMongoConnected() {
+  return mongoose.connection.readyState === 1;
+}
+
 module.exports = {
   mongoose,
   initMongoDB,
   getMongoStatus,
+  isMongoConnected,
+  extractDbNameFromUri,
   sanitizeCredentials,
   normalizeMongoUri
 };

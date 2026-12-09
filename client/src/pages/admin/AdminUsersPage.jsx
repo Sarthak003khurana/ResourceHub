@@ -30,6 +30,7 @@ export default function AdminUsersPage() {
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
   const [resendingId, setResendingId] = useState(null);
+  const [togglingVivaId, setTogglingVivaId] = useState(null);
 
   const fetchUsers = useCallback(async () => {
     try {
@@ -71,6 +72,22 @@ export default function AdminUsersPage() {
       error(err.message || `Failed to dispatch credentials to ${user.email}`);
     } finally {
       setResendingId(null);
+    }
+  };
+
+  const handleToggleVivaAccess = async (user) => {
+    const nextAccess = !user.vivaModeAccess;
+    setTogglingVivaId(user.id);
+    try {
+      const res = await API.patch(`/api/auth/users/${encodeURIComponent(user.id)}/viva-access`, {
+        vivaModeAccess: nextAccess
+      });
+      setUsers((prev) => prev.map((item) => (item.id === user.id ? { ...item, vivaModeAccess: nextAccess } : item)));
+      success(res.message || `Viva Mode ${nextAccess ? 'enabled' : 'disabled'} for ${user.name}`);
+    } catch (err) {
+      error(err.message || 'Failed to update Viva Mode access');
+    } finally {
+      setTogglingVivaId(null);
     }
   };
 
@@ -178,6 +195,7 @@ export default function AdminUsersPage() {
                 <tr>
                   <th className="py-4 px-6">User Profile</th>
                   <th className="py-4 px-6">System Role</th>
+                  <th className="py-4 px-6">Viva Mode Access</th>
                   <th className="py-4 px-6">Password Status</th>
                   <th className="py-4 px-6">Email Delivery</th>
                   <th className="py-4 px-6">Account ID</th>
@@ -221,6 +239,29 @@ export default function AdminUsersPage() {
                         <Badge variant={getRoleBadgeVariant(u.role)}>
                           {(u.role || 'student').replace('_', ' ').toUpperCase()}
                         </Badge>
+                      </td>
+
+                      <td className="py-4 px-6">
+                        <button
+                          type="button"
+                          disabled={togglingVivaId === u.id}
+                          onClick={() => handleToggleVivaAccess(u)}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold border transition-colors disabled:opacity-50 ${
+                            u.vivaModeAccess
+                              ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/40 hover:bg-amber-500/25'
+                              : 'bg-slate-100 dark:bg-white/[0.06] text-slate-500 dark:text-slate-400 border-slate-200 dark:border-white/10 hover:bg-slate-200 dark:hover:bg-white/10'
+                          }`}
+                          title="Toggle per-user Viva Mode access"
+                        >
+                          <span>⚡</span>
+                          <span>
+                            {togglingVivaId === u.id
+                              ? 'Updating...'
+                              : u.vivaModeAccess
+                              ? 'Viva Enabled'
+                              : 'Standard'}
+                          </span>
+                        </button>
                       </td>
 
                       <td className="py-4 px-6">

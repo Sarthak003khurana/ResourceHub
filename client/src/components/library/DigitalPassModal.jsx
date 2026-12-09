@@ -28,6 +28,8 @@ export default function DigitalPassModal({ isOpen, onClose, bookingId }) {
   const [refreshing, setRefreshing] = useState(false);
   const [mode, setMode] = useState('qr'); // 'qr' | 'barcode'
   const [qrDataUrl, setQrDataUrl] = useState('');
+  const [serverOffsetMs, setServerOffsetMs] = useState(0);
+  const [nowTickMs, setNowTickMs] = useState(Date.now());
   const barcodeSvgRef = useRef(null);
 
   const loadPass = useCallback(async (forceRefresh = false) => {
@@ -41,6 +43,10 @@ export default function DigitalPassModal({ isOpen, onClose, bookingId }) {
         : await API.get(`/api/library/bookings/${bookingId}/pass`);
 
       setPass(res.pass);
+      if (res?.pass?.serverNowMs) {
+        setServerOffsetMs(Number(res.pass.serverNowMs) - Date.now());
+        setNowTickMs(Date.now());
+      }
       if (forceRefresh) {
         success('Digital pass credential rotated!');
       }
@@ -81,6 +87,12 @@ export default function DigitalPassModal({ isOpen, onClose, bookingId }) {
     }
     return () => { active = false; };
   }, [pass, mode]);
+
+  useEffect(() => {
+    if (!isOpen || !pass?.entryDeadlineAt) return undefined;
+    const id = setInterval(() => setNowTickMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [isOpen, pass?.entryDeadlineAt]);
 
   // Render Code 128 barcode via jsbarcode library
   useEffect(() => {
@@ -133,8 +145,37 @@ export default function DigitalPassModal({ isOpen, onClose, bookingId }) {
                   {new Date(pass.startTime).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })} – {new Date(pass.endTime).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })} IST
                 </span>
               </div>
+              {pass.entryDeadlineAt && (
+                <div>
+                  <span className="text-indigo-300 block">Entry Deadline</span>
+                  <span className="font-semibold">
+                    {new Date(pass.entryDeadlineAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit' })} IST
+                  </span>
+                </div>
+              )}
+              {pass.status === 'RESERVED' && pass.entryDeadlineAt && (() => {
+                const remSec = Math.max(0, Math.floor((new Date(pass.entryDeadlineAt).getTime() - (nowTickMs + serverOffsetMs)) / 1000));
+                const mins = Math.floor(remSec / 60);
+                const secs = remSec % 60;
+                return (
+                  <div>
+                    <span className="text-indigo-300 block">Remaining to Scan QR</span>
+                    <span className={`font-bold ${remSec <= 15 ? 'text-amber-300' : 'text-emerald-300'}`}>
+                      {remSec > 0 ? `${mins}m ${String(secs).padStart(2, '0')}s` : 'Window Expired'}
+                    </span>
+                  </div>
+                );
+              })()}
             </div>
           </div>
+
+          {pass.passValid && (
+            <div className="px-3.5 py-2 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900/50 text-[11px] text-indigo-800 dark:text-indigo-200 font-medium">
+              {pass.purpose === 'ENTRY'
+                ? 'Scan this QR code at the Gate Scanner before the entry deadline to activate your session.'
+                : 'Scan this Exit QR code in Exit Mode at the Gate Scanner when leaving the library.'}
+            </div>
+          )}
 
           {/* Active QR / Barcode Display */}
           {pass.passValid ? (

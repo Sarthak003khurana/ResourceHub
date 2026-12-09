@@ -5,13 +5,13 @@ import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 
 const firebaseConfig = {
-  apiKey: "AIzaSyAQXfY5YgdJD8BPDie1q6FsY3HCrHxcnBI",
-  authDomain: "liberary-manager.firebaseapp.com",
-  projectId: "liberary-manager",
-  storageBucket: "liberary-manager.firebasestorage.app",
-  messagingSenderId: "34355422641",
-  appId: "1:34355422641:web:55bd0b27b577834163c990",
-  measurementId: "G-XH62R6JMHX"
+  apiKey: "AIzaSyB4ZPw32gGgwfFcdFXt1HHql0YGO9LN7d4",
+  authDomain: "resourcehub-9ebef.firebaseapp.com",
+  projectId: "resourcehub-9ebef",
+  storageBucket: "resourcehub-9ebef.firebasestorage.app",
+  messagingSenderId: "772173347393",
+  appId: "1:772173347393:web:ed4bfd55f67ef9842fe4c0",
+  measurementId: "G-04ZL2YXGTT"
 };
 
 // Initialize Firebase App

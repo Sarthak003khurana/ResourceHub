@@ -53,8 +53,10 @@ const {
 
 const multer = require('multer');
 const eventHub = require('../utils/eventEmitter');
-const { mongoose } = require('../mongodb');
+const { mongoose, getMongoStatus } = require('../mongodb');
 const Book = require('../models/Book');
+const { escapeCsvField, parseCsvText, groupImportRows } = require('../utils/csvHelper');
+const { NOTIFICATION_EVENT_TYPES, enqueueOutboxEvent } = require('../services/notificationOutboxService');
 
 const router = express.Router();
 
@@ -87,8 +89,15 @@ const ADMIN_ROLES = [
 // FIRESTORE COLLECTION
 // ============================================
 
-const itemsCollection =
-  firestore.collection('items');
+const { getRepositoryCollection } = require('../services/unifiedRepository');
+
+const itemsCollection = {
+  doc: (id) => getRepositoryCollection('items').doc(id),
+  where: (f, op, v) => getRepositoryCollection('items').where(f, op, v),
+  orderBy: (f, d) => getRepositoryCollection('items').orderBy(f, d),
+  limit: (n) => getRepositoryCollection('items').limit(n),
+  get: () => getRepositoryCollection('items').get()
+};
 
 
 // ============================================
@@ -355,15 +364,6 @@ router.get(
 // - Point 35: HTTP Response Headers & Streaming Data
 // ============================================
 
-function escapeCsvField(val) {
-  if (val === null || val === undefined) return '';
-  const str = String(val);
-  if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
-}
-
 router.get(
   '/export/csv',
   requireAuth,
@@ -454,6 +454,82 @@ router.get(
   }
 );
 
+
+// ============================================
+// BARCODE / ISBN / INVENTORY CODE LOOKUP
+// ============================================
+router.get(
+  '/barcode/:code',
+  requireAuth,
+  async (req, res) => {
+    try {
+      const rawCode = String(req.params.code || '').trim();
+      if (!rawCode) {
+        return res.status(400).json({ message: 'Barcode value is required' });
+      }
+      const cleanCode = rawCode.replace(/[-\s]+/g, '').toLowerCase();
+
+      let allItems = [];
+      if (mongoose.connection.readyState === 1) {
+        const books = await Book.find().lean();
+        const formattedBooks = books.map((b) => {
+          const { _id, ...rest } = b;
+          return { id: b.id, ...rest };
+        });
+        try {
+          const equipSnap = await itemsCollection.where('type', '==', 'equipment').get();
+          const equip = equipSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          allItems = [...formattedBooks, ...equip];
+        } catch {
+          allItems = formattedBooks;
+        }
+      } else {
+        const snapshot = await itemsCollection.get();
+        allItems = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+      }
+
+      const matches = [];
+      let matchType = null;
+
+      for (const item of allItems) {
+        if (item.id === rawCode) {
+          matches.push(item);
+          matchType = 'INVENTORY_ID';
+          continue;
+        }
+        if (Array.isArray(item.copyBarcodes) && item.copyBarcodes.includes(rawCode)) {
+          matches.push(item);
+          matchType = 'COPY_BARCODE';
+          continue;
+        }
+        if (item.isbn) {
+          const normIsbn = String(item.isbn).replace(/[-\s]+/g, '').toLowerCase();
+          if (normIsbn === cleanCode) {
+            matches.push(item);
+            if (!matchType) matchType = 'ISBN_EDITION';
+          }
+        }
+      }
+
+      if (matches.length === 0) {
+        return res.status(404).json({
+          message: `No catalog item matched barcode "${rawCode}"`,
+          code: rawCode
+        });
+      }
+
+      return res.json({
+        code: rawCode,
+        matchType,
+        isEditionLevelMatch: matchType === 'ISBN_EDITION',
+        matches
+      });
+    } catch (error) {
+      console.error('Barcode lookup error:', error);
+      return res.status(500).json({ message: 'Failed to look up barcode' });
+    }
+  }
+);
 
 // ============================================
 // GET SINGLE ITEM
@@ -873,12 +949,23 @@ router.put(
       // Prevent changing ID
       // ----------------------------------------
 
-      const {
-        id,
-        quantity,
-        availableQuantity,
-        ...updates
-      } = req.body;
+      const allowedUpdateFields = [
+        'title',
+        'category',
+        'status',
+        'location',
+        'finePerDay',
+        'isbn',
+        'author',
+        'coverUrl',
+        'conditionRating'
+      ];
+      const updates = {};
+      for (const field of allowedUpdateFields) {
+        if (req.body[field] !== undefined) {
+          updates[field] = req.body[field];
+        }
+      }
 
 
       // ========================================
@@ -1090,6 +1177,36 @@ router.put(
       }
 
 
+      if (updatedItem.status === 'maintenance' && existingItem.status !== 'maintenance') {
+        try {
+          const activeResSnap = await firestore
+            .collection('reservations')
+            .where('itemId', '==', existingItem.id)
+            .where('status', '==', 'active')
+            .get();
+          for (const resDoc of activeResSnap.docs) {
+            const resData = resDoc.data();
+            if (resData?.userId) {
+              await enqueueOutboxEvent(null, {
+                eventType: NOTIFICATION_EVENT_TYPES.EQUIPMENT_MAINTENANCE_DISRUPTION,
+                recipientUserId: resData.userId,
+                reservationId: resDoc.id,
+                resourceId: existingItem.id,
+                deduplicationKey: `${existingItem.id}_${resDoc.id}_maint_${Date.now()}`,
+                payload: {
+                  itemTitle: updatedItem.title || existingItem.title,
+                  itemType: updatedItem.type || existingItem.type,
+                  startDate: resData.startDate,
+                  endDate: resData.endDate
+                }
+              });
+            }
+          }
+        } catch (notifErr) {
+          console.warn('Maintenance disruption notification skipped:', notifErr.message);
+        }
+      }
+
       console.log(
         `✓ Item updated: ${updatedItem.title}`
       );
@@ -1199,6 +1316,80 @@ router.delete(
 //
 // ============================================
 
+async function commitImportedItems(created) {
+  const mongoStatus = getMongoStatus();
+  if (mongoStatus.isConfigured && !mongoStatus.isConnected) {
+    const err = new Error('MongoDB Atlas is configured but currently unavailable. Import aborted to prevent split inventory.');
+    err.statusCode = 503;
+    throw err;
+  }
+
+  const FIRESTORE_BATCH_LIMIT = 450;
+
+  async function commitFirestoreInChunks(docs) {
+    for (let i = 0; i < docs.length; i += FIRESTORE_BATCH_LIMIT) {
+      const chunk = docs.slice(i, i + FIRESTORE_BATCH_LIMIT);
+      const batch = firestore.batch();
+      for (const item of chunk) {
+        batch.set(itemsCollection.doc(item.id), item);
+      }
+      await batch.commit();
+    }
+  }
+
+  if (mongoStatus.isConnected) {
+    const mongoOps = [];
+    const firestoreDocs = [];
+
+    for (const it of created) {
+      if (it.type === 'book') {
+        mongoOps.push({
+          updateOne: {
+            filter: { id: it.id },
+            update: { $setOnInsert: it },
+            upsert: true
+          }
+        });
+      } else {
+        firestoreDocs.push(it);
+      }
+    }
+
+    if (mongoOps.length > 0) {
+      await Book.bulkWrite(mongoOps, { ordered: false });
+    }
+    if (firestoreDocs.length > 0) {
+      await commitFirestoreInChunks(firestoreDocs);
+    }
+  } else {
+    await commitFirestoreInChunks(created);
+  }
+}
+
+function buildImportItemsFromGrouped(grouped) {
+  const created = [];
+  for (const row of grouped.values()) {
+    const totalQuantity = Math.max(1, parseQuantity(row.quantity, 1));
+    created.push({
+      id: crypto.randomUUID(),
+      title: String(row.title).trim(),
+      type: row.type || 'book',
+      category: row.category || 'General',
+      status: 'available',
+      location: row.location || 'Unassigned',
+      finePerDay: Number(row.finePerDay) || (row.type === 'equipment' ? 10 : 3),
+      isbn: row.isbn || null,
+      author: row.author || null,
+      coverUrl: row.coverUrl || null,
+      quantity: totalQuantity,
+      availableQuantity: totalQuantity,
+      conditionRating: 10,
+      createdAt: new Date().toISOString()
+    });
+  }
+  return created;
+}
+
 router.post(
   '/bulk-import',
   requireAuth,
@@ -1235,280 +1426,17 @@ router.post(
       }
 
 
-      // ========================================
-      // GROUP DUPLICATES
-      // ========================================
+      const { grouped, errors } = groupImportRows(rows);
+      const created = buildImportItemsFromGrouped(grouped);
 
-      const grouped =
-        new Map();
-
-
-      for (
-        const row of rows
-      ) {
-
-        if (
-          !row ||
-          !row.title ||
-          !String(row.title).trim()
-        ) {
-
-          continue;
-
-        }
-
-
-        const title =
-          String(
-            row.title
-          ).trim();
-
-
-        const isbn =
-          row.isbn
-            ? String(
-                row.isbn
-              ).trim()
-            : '';
-
-
-        const normalizedTitle =
-          normalizeText(
-            title
-          );
-
-
-        // --------------------------------------
-        // Prefer ISBN for matching.
-        //
-        // If ISBN does not exist, use title.
-        // --------------------------------------
-
-        const key =
-          isbn
-            ? `isbn:${normalizeText(isbn)}`
-            : `title:${normalizedTitle}`;
-
-
-        const rowQuantity =
-          parseQuantity(
-            row.quantity,
-            1
-          );
-
-
-        if (
-          grouped.has(key)
-        ) {
-
-          const existing =
-            grouped.get(key);
-
-
-          // ------------------------------------
-          // Add duplicate quantity
-          // ------------------------------------
-
-          existing.quantity +=
-            rowQuantity;
-
-
-          // ------------------------------------
-          // Fill missing information
-          // ------------------------------------
-
-          if (
-            !existing.author &&
-            row.author
-          ) {
-
-            existing.author =
-              row.author;
-
-          }
-
-
-          if (
-            !existing.category &&
-            row.category
-          ) {
-
-            existing.category =
-              row.category;
-
-          }
-
-
-          if (
-            !existing.location &&
-            row.location
-          ) {
-
-            existing.location =
-              row.location;
-
-          }
-
-
-          if (
-            !existing.isbn &&
-            row.isbn
-          ) {
-
-            existing.isbn =
-              row.isbn;
-
-          }
-
-        }
-
-        else {
-
-          grouped.set(
-            key,
-            {
-
-              ...row,
-
-              title,
-
-              quantity:
-                rowQuantity
-
-            }
-          );
-
-        }
-
+      if (created.length === 0) {
+        return res.status(400).json({
+          message: 'No valid items found to import',
+          errors
+        });
       }
 
-
-      // ========================================
-      // CREATE FIRESTORE BATCH
-      // ========================================
-
-      const batch =
-        firestore.batch();
-
-
-      const created = [];
-
-
-      for (
-        const row of grouped.values()
-      ) {
-
-        const totalQuantity =
-          Math.max(
-            1,
-            parseQuantity(
-              row.quantity,
-              1
-            )
-          );
-
-
-        const item = {
-
-          id:
-            crypto.randomUUID(),
-
-          title:
-            String(
-              row.title
-            ).trim(),
-
-          type:
-            row.type ||
-            'book',
-
-          category:
-            row.category ||
-            'General',
-
-          status:
-            'available',
-
-          location:
-            row.location ||
-            'Unassigned',
-
-          finePerDay:
-            Number(
-              row.finePerDay
-            ) ||
-            (
-              row.type === 'equipment'
-                ? 10
-                : 3
-            ),
-
-          isbn:
-            row.isbn ||
-            null,
-
-          author:
-            row.author ||
-            null,
-
-          coverUrl:
-            row.coverUrl ||
-            null,
-
-          quantity:
-            totalQuantity,
-
-          availableQuantity:
-            totalQuantity,
-
-          conditionRating:
-            10,
-
-          createdAt:
-            new Date().toISOString()
-
-        };
-
-
-        created.push(item);
-
-      }
-
-
-      // ========================================
-      // COMMIT (MONGODB FOR BOOKS, FIRESTORE FOR EQUIPMENT)
-      // ========================================
-
-      if (mongoose.connection.readyState === 1) {
-        const mongoOps = [];
-        const firestoreBatch = firestore.batch();
-        let firestoreCount = 0;
-
-        for (const it of created) {
-          if (it.type === 'book') {
-            mongoOps.push({
-              updateOne: {
-                filter: { id: it.id },
-                update: { $setOnInsert: it },
-                upsert: true
-              }
-            });
-          } else {
-            firestoreBatch.set(itemsCollection.doc(it.id), it);
-            firestoreCount++;
-          }
-        }
-
-        if (mongoOps.length > 0) {
-          await Book.bulkWrite(mongoOps, { ordered: false });
-        }
-        if (firestoreCount > 0) {
-          await firestoreBatch.commit();
-        }
-      } else {
-        await batch.commit();
-      }
-
+      await commitImportedItems(created);
 
       console.log(
         `✓ Bulk imported ${created.length} unique items`
@@ -1519,6 +1447,11 @@ router.post(
 
         importedCount:
           created.length,
+
+        skippedCount:
+          errors.length,
+
+        errors,
 
         items:
           created
@@ -1535,9 +1468,9 @@ router.post(
       );
 
 
-      return res.status(500).json({
+      return res.status(error.statusCode || 500).json({
         message:
-          'Failed to import items'
+          error.message || 'Failed to import items'
       });
 
     }
@@ -1564,100 +1497,50 @@ router.post(
         return res.status(400).json({ message: 'No file uploaded' });
       }
 
-      // Point 52: Node.js Buffer handling
-      const fileBuffer = req.file.buffer;
-      const fileContent = fileBuffer.toString('utf-8');
+      const fileContent = req.file.buffer.toString('utf-8');
 
       let rows = [];
       if (req.file.originalname.endsWith('.json') || req.file.mimetype === 'application/json') {
-        rows = JSON.parse(fileContent);
-      } else {
-        // Parse CSV format
-        const lines = fileContent.split('\n').filter(l => l.trim().length > 0);
-        if (lines.length > 1) {
-          const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''));
-          rows = lines.slice(1).map(line => {
-            const values = line.split(',').map(v => v.trim().replace(/^"|"$/g, ''));
-            const obj = {};
-            headers.forEach((h, idx) => {
-              obj[h] = values[idx] || '';
-            });
-            return obj;
-          });
+        try {
+          rows = JSON.parse(fileContent);
+        } catch {
+          return res.status(400).json({ message: 'Invalid JSON file format' });
         }
+      } else {
+        rows = parseCsvText(fileContent);
       }
 
       if (!Array.isArray(rows) || rows.length === 0) {
         return res.status(400).json({ message: 'File contains no valid item rows' });
       }
 
-      const batch = firestore.batch();
-      const created = [];
+      const { grouped, errors } = groupImportRows(rows);
+      const created = buildImportItemsFromGrouped(grouped);
 
-      for (const row of rows) {
-        if (!row.title) continue;
-        const totalQuantity = Math.max(1, parseQuantity(row.quantity, 1));
-        const item = {
-          id: crypto.randomUUID(),
-          title: String(row.title).trim(),
-          type: row.type || 'book',
-          category: row.category || 'General',
-          status: 'available',
-          location: row.location || 'Unassigned',
-          finePerDay: Number(row.finePerDay) || (row.type === 'equipment' ? 10 : 3),
-          isbn: row.isbn || null,
-          author: row.author || null,
-          quantity: totalQuantity,
-          availableQuantity: totalQuantity,
-          conditionRating: 10,
-          createdAt: new Date().toISOString()
-        };
-        created.push(item);
+      if (created.length === 0) {
+        return res.status(400).json({
+          message: 'File contains no valid items with required fields',
+          errors
+        });
       }
 
-      if (mongoose.connection.readyState === 1) {
-        const mongoOps = [];
-        const firestoreBatch = firestore.batch();
-        let firestoreCount = 0;
-
-        for (const it of created) {
-          if (it.type === 'book') {
-            mongoOps.push({
-              updateOne: {
-                filter: { id: it.id },
-                update: { $setOnInsert: it },
-                upsert: true
-              }
-            });
-          } else {
-            firestoreBatch.set(itemsCollection.doc(it.id), it);
-            firestoreCount++;
-          }
-        }
-
-        if (mongoOps.length > 0) {
-          await Book.bulkWrite(mongoOps, { ordered: false });
-        }
-        if (firestoreCount > 0) {
-          await firestoreBatch.commit();
-        }
-      } else {
-        await batch.commit();
-      }
+      await commitImportedItems(created);
 
       eventHub.emit('audit:log', {
         action: 'ITEMS_BULK_IMPORTED_FILE',
         userId: req.user.id,
-        details: { count: created.length, filename: req.file.originalname }
+        details: { count: created.length, skipped: errors.length, filename: req.file.originalname }
       });
 
       return res.status(201).json({
         importedCount: created.length,
+        skippedCount: errors.length,
+        errors,
         items: created
       });
     } catch (err) {
       console.error('File bulk import error:', err);
-      return res.status(500).json({ message: err.message || 'File import failed' });
+      return res.status(err.statusCode || 500).json({ message: err.message || 'File import failed' });
     }
   }
 );

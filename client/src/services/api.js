@@ -61,7 +61,16 @@ apiClient.interceptors.response.use(
         requestUrl.includes('/api/auth/change-password') &&
         customMessage === 'Current password is incorrect';
 
-      if (!isPublicAuthAttempt && !isWrongCurrentPassword) {
+      const isGateScanEndpoint =
+        requestUrl.includes('/api/library/access/check-in') ||
+        requestUrl.includes('/api/library/access/check-out');
+      const isGenuineJwtFailure =
+        !isGateScanEndpoint ||
+        /no token provided|invalid or expired token|session has been revoked|authentication required|account no longer exists/i.test(
+          customMessage
+        );
+
+      if (!isPublicAuthAttempt && !isWrongCurrentPassword && isGenuineJwtFailure) {
         console.warn('Session expired or unauthorized request. Clearing session.');
         Storage.remove('token');
         Storage.remove('user');
@@ -84,6 +93,9 @@ export const API = {
   },
   put(endpoint, body, config = {}) {
     return apiClient.put(endpoint, body, config);
+  },
+  patch(endpoint, body, config = {}) {
+    return apiClient.patch(endpoint, body, config);
   },
   delete(endpoint, config = {}) {
     return apiClient.delete(endpoint, config);

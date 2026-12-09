@@ -136,7 +136,7 @@ export default function AdminLibraryPage() {
               minDurationMinutes: Number(cfgForm.testingMode.minDurationMinutes || 1),
               defaultDurationMinutes: Number(cfgForm.testingMode.defaultDurationMinutes || 2),
               maxDurationMinutes: Number(cfgForm.testingMode.maxDurationMinutes || 10),
-              entryGraceSeconds: Number(cfgForm.testingMode.entryGraceSeconds || 30),
+              entryGraceSeconds: Number(cfgForm.testingMode.entryGraceSeconds || 90),
               firstReminderSecondsBeforeEnd: Number(cfgForm.testingMode.firstReminderSecondsBeforeEnd || 60),
               finalReminderSecondsBeforeEnd: Number(cfgForm.testingMode.finalReminderSecondsBeforeEnd || 30),
               overstayGraceSeconds: Number(cfgForm.testingMode.overstayGraceSeconds || 10),
@@ -153,6 +153,52 @@ export default function AdminLibraryPage() {
       fetchData();
     } catch (err) {
       error(err.message || 'Failed to update library configuration');
+    } finally {
+      setSavingCfg(false);
+    }
+  };
+
+  const handleSaveVivaSettings = async (overrideEnabled = null) => {
+    if (!isAdmin || !cfgForm) return;
+    setSavingCfg(true);
+    const tm = cfgForm.testingMode || {};
+    const nextEnabled = overrideEnabled !== null ? Boolean(overrideEnabled) : Boolean(tm.enabled);
+    const extArr = Array.isArray(tm.extensionOptionsMinutes)
+      ? tm.extensionOptionsMinutes.map(Number).filter((n) => Number.isFinite(n) && n > 0)
+      : String(tm.extensionOptionsMinutes || '1,2,5')
+          .split(',')
+          .map((s) => Number(s.trim()))
+          .filter((n) => Number.isFinite(n) && n > 0);
+
+    try {
+      const res = await API.put('/api/library/admin/config', {
+        testingMode: {
+          ...tm,
+          enabled: nextEnabled,
+          allowImmediateBooking: tm.allowImmediateBooking !== false,
+          minAdvanceBookingMinutes: Number(tm.minAdvanceBookingMinutes ?? 0),
+          minDurationMinutes: Number(tm.minDurationMinutes ?? 1),
+          defaultDurationMinutes: Number(tm.defaultDurationMinutes ?? 2),
+          maxDurationMinutes: Number(tm.maxDurationMinutes ?? 10),
+          entryGraceSeconds: Number(tm.entryGraceSeconds ?? 90),
+          firstReminderSecondsBeforeEnd: Number(tm.firstReminderSecondsBeforeEnd ?? 60),
+          finalReminderSecondsBeforeEnd: Number(tm.finalReminderSecondsBeforeEnd ?? 30),
+          overstayGraceSeconds: Number(tm.overstayGraceSeconds ?? 10),
+          schedulerIntervalMs: Number(tm.schedulerIntervalMs ?? 5000),
+          extensionOptionsMinutes: extArr.length > 0 ? extArr : [1, 2, 5],
+          allowOutsideOperatingHours: tm.allowOutsideOperatingHours !== false,
+          allowedUserIds: Array.isArray(tm.allowedUserIds) ? tm.allowedUserIds : []
+        }
+      });
+      setCfgForm(res.config);
+      success(
+        nextEnabled
+          ? 'Global Viva Mode enabled and settings saved.'
+          : 'Normal operating mode restored. Active demo sessions remain intact.'
+      );
+      fetchData();
+    } catch (err) {
+      error(err.message || 'Failed to save Viva Mode settings');
     } finally {
       setSavingCfg(false);
     }
@@ -320,6 +366,251 @@ export default function AdminLibraryPage() {
           </Link>
         </div>
       </div>
+
+      {/* Prominent Global Viva Mode Controls */}
+      {cfgForm && (
+        <section className="p-6 rounded-3xl bg-amber-50/80 dark:bg-amber-950/25 border border-amber-300/80 dark:border-amber-700/60 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h2 className="text-sm sm:text-base font-black text-amber-950 dark:text-amber-100 uppercase tracking-wider">
+                  ⚡ Viva Mode Controls
+                </h2>
+                <span
+                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                    cfgForm.testingMode?.enabled
+                      ? 'bg-amber-600 text-white'
+                      : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                  }`}
+                >
+                  {cfgForm.testingMode?.enabled ? 'GLOBAL VIVA MODE ACTIVE' : 'NORMAL MODE ACTIVE'}
+                </span>
+              </div>
+              <p className="text-xs text-amber-800 dark:text-amber-200/90 mt-1">
+                Both Global Viva Mode and individual student Viva Mode permission (in Manage Users) are required for short 1–10 minute bookings across Smart Library and ResourceHub AI. Active demo sessions:{' '}
+                <strong>{activeSessions.filter((s) => s.booking?.isRapidTest).length}</strong>.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              {isAdmin && !cfgForm.testingMode?.enabled && (
+                <button
+                  type="button"
+                  disabled={savingCfg}
+                  onClick={() => handleSaveVivaSettings(true)}
+                  className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold disabled:opacity-60"
+                >
+                  Enable Viva Mode
+                </button>
+              )}
+              {cfgForm.testingMode?.enabled && isAdmin && (
+                <button
+                  type="button"
+                  disabled={savingCfg}
+                  onClick={() => handleSaveVivaSettings(false)}
+                  className="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-amber-400 text-amber-900 dark:text-amber-200 text-xs font-bold hover:bg-amber-100 disabled:opacity-60"
+                >
+                  Disable Viva Mode (Restore Normal)
+                </button>
+              )}
+              <label className="flex items-center gap-2 text-xs font-bold text-amber-950 dark:text-amber-100 cursor-pointer bg-white/70 dark:bg-slate-900/70 px-3 py-2 rounded-xl border border-amber-300 dark:border-amber-700">
+                <input
+                  type="checkbox"
+                  disabled={!isAdmin || savingCfg}
+                  checked={Boolean(cfgForm.testingMode?.enabled)}
+                  onChange={(e) => handleSaveVivaSettings(e.target.checked)}
+                  className="rounded border-amber-400 text-amber-600"
+                />
+                Enable Global Viva Mode
+              </label>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-3">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">Min Advance (min)</label>
+              <input
+                type="number"
+                min="0"
+                max="60"
+                disabled={!isAdmin}
+                value={cfgForm.testingMode?.minAdvanceBookingMinutes ?? 0}
+                onChange={(e) =>
+                  setCfgForm({ ...cfgForm, testingMode: { ...(cfgForm.testingMode || {}), minAdvanceBookingMinutes: e.target.value } })
+                }
+                className="w-full px-2.5 py-1.5 rounded-xl border border-amber-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">Min Duration (min)</label>
+              <input
+                type="number"
+                min="1"
+                max="30"
+                disabled={!isAdmin}
+                value={cfgForm.testingMode?.minDurationMinutes ?? 1}
+                onChange={(e) =>
+                  setCfgForm({ ...cfgForm, testingMode: { ...(cfgForm.testingMode || {}), minDurationMinutes: e.target.value } })
+                }
+                className="w-full px-2.5 py-1.5 rounded-xl border border-amber-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">Default Duration (min)</label>
+              <input
+                type="number"
+                min="1"
+                max="30"
+                disabled={!isAdmin}
+                value={cfgForm.testingMode?.defaultDurationMinutes ?? 2}
+                onChange={(e) =>
+                  setCfgForm({ ...cfgForm, testingMode: { ...(cfgForm.testingMode || {}), defaultDurationMinutes: e.target.value } })
+                }
+                className="w-full px-2.5 py-1.5 rounded-xl border border-amber-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">Max Duration (min)</label>
+              <input
+                type="number"
+                min="1"
+                max="60"
+                disabled={!isAdmin}
+                value={cfgForm.testingMode?.maxDurationMinutes ?? 10}
+                onChange={(e) =>
+                  setCfgForm({ ...cfgForm, testingMode: { ...(cfgForm.testingMode || {}), maxDurationMinutes: e.target.value } })
+                }
+                className="w-full px-2.5 py-1.5 rounded-xl border border-amber-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">Entry Grace (sec)</label>
+              <input
+                type="number"
+                min="5"
+                max="300"
+                disabled={!isAdmin}
+                value={cfgForm.testingMode?.entryGraceSeconds ?? 90}
+                onChange={(e) =>
+                  setCfgForm({ ...cfgForm, testingMode: { ...(cfgForm.testingMode || {}), entryGraceSeconds: e.target.value } })
+                }
+                className="w-full px-2.5 py-1.5 rounded-xl border border-amber-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">1st Reminder (sec)</label>
+              <input
+                type="number"
+                min="10"
+                max="600"
+                disabled={!isAdmin}
+                value={cfgForm.testingMode?.firstReminderSecondsBeforeEnd ?? 60}
+                onChange={(e) =>
+                  setCfgForm({ ...cfgForm, testingMode: { ...(cfgForm.testingMode || {}), firstReminderSecondsBeforeEnd: e.target.value } })
+                }
+                className="w-full px-2.5 py-1.5 rounded-xl border border-amber-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">Final Reminder (sec)</label>
+              <input
+                type="number"
+                min="5"
+                max="300"
+                disabled={!isAdmin}
+                value={cfgForm.testingMode?.finalReminderSecondsBeforeEnd ?? 30}
+                onChange={(e) =>
+                  setCfgForm({ ...cfgForm, testingMode: { ...(cfgForm.testingMode || {}), finalReminderSecondsBeforeEnd: e.target.value } })
+                }
+                className="w-full px-2.5 py-1.5 rounded-xl border border-amber-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">Overstay Grace (sec)</label>
+              <input
+                type="number"
+                min="5"
+                max="300"
+                disabled={!isAdmin}
+                value={cfgForm.testingMode?.overstayGraceSeconds ?? 10}
+                onChange={(e) =>
+                  setCfgForm({ ...cfgForm, testingMode: { ...(cfgForm.testingMode || {}), overstayGraceSeconds: e.target.value } })
+                }
+                className="w-full px-2.5 py-1.5 rounded-xl border border-amber-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">Extensions (min)</label>
+              <input
+                type="text"
+                disabled={!isAdmin}
+                value={
+                  Array.isArray(cfgForm.testingMode?.extensionOptionsMinutes)
+                    ? cfgForm.testingMode.extensionOptionsMinutes.join(', ')
+                    : cfgForm.testingMode?.extensionOptionsMinutes || '1, 2, 5'
+                }
+                onChange={(e) =>
+                  setCfgForm({ ...cfgForm, testingMode: { ...(cfgForm.testingMode || {}), extensionOptionsMinutes: e.target.value } })
+                }
+                className="w-full px-2.5 py-1.5 rounded-xl border border-amber-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              />
+            </div>
+            <div className="flex items-end pb-1">
+              <label className="flex items-center gap-2 text-[11px] font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  disabled={!isAdmin}
+                  checked={cfgForm.testingMode?.allowOutsideOperatingHours !== false}
+                  onChange={(e) =>
+                    setCfgForm({ ...cfgForm, testingMode: { ...(cfgForm.testingMode || {}), allowOutsideOperatingHours: e.target.checked } })
+                  }
+                  className="rounded border-amber-400 text-amber-600"
+                />
+                Allow Outside Hours
+              </label>
+            </div>
+          </div>
+
+          {usersList.length > 0 && (
+            <div className="pt-1">
+              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Approved Viva Mode Accounts (managed via Manage Users ⚡ Viva Enabled toggle or optional allowlist):
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {usersList
+                  .filter((u) => u.vivaModeAccess || (cfgForm.testingMode?.allowedUserIds || []).includes(u.id))
+                  .map((u) => (
+                    <span
+                      key={u.id}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-900 dark:text-amber-200 text-[11px] font-semibold"
+                    >
+                      <span>⚡</span>
+                      <span>{u.name} ({u.email})</span>
+                    </span>
+                  ))}
+                {usersList.filter((u) => u.vivaModeAccess || (cfgForm.testingMode?.allowedUserIds || []).includes(u.id)).length === 0 && (
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    No student accounts currently have Viva Mode access enabled. Grant access in Manage Users (/admin/users).
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
+          {isAdmin && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                disabled={savingCfg}
+                onClick={() => handleSaveVivaSettings(null)}
+                className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold disabled:opacity-60"
+              >
+                {savingCfg ? 'Saving...' : 'Save Settings'}
+              </button>
+            </div>
+          )}
+        </section>
+      )}
 
       <AdminLibraryAnalyticsSection libraryEventVersion={libraryEventVersion} />
 
@@ -570,216 +861,6 @@ export default function AdminLibraryPage() {
                 Allow Walk-In Registration
               </label>
             </div>
-          </div>
-
-          {/* Rapid Session Testing Mode (Admin-Only Demo Controls) */}
-          <div className="p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/40 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-xs font-bold text-amber-900 dark:text-amber-200 uppercase tracking-wider">
-                    Viva / Rapid Demo Testing Mode
-                  </h3>
-                  {cfgForm.testingMode?.enabled && (
-                    <span className="px-2 py-0.5 rounded-full bg-amber-600 text-white text-[10px] font-bold">
-                      VIVA MODE ACTIVE
-                    </span>
-                  )}
-                </div>
-                <p className="text-[11px] text-amber-700 dark:text-amber-300">
-                  Allows immediate &amp; minute-level (1–10 min) viva sessions for approved accounts without altering normal 30-min production policies.
-                  Active demo sessions: <strong>{activeSessions.filter((s) => s.booking?.isRapidTest).length}</strong>.
-                </p>
-              </div>
-              <div className="flex items-center gap-3">
-                {cfgForm.testingMode?.enabled && isAdmin && (
-                  <button
-                    type="button"
-                    disabled={savingCfg}
-                    onClick={async () => {
-                      setSavingCfg(true);
-                      try {
-                        const res = await API.put('/api/library/admin/config', {
-                          testingMode: { ...(cfgForm.testingMode || {}), enabled: false }
-                        });
-                        setCfgForm(res.config);
-                        success('Normal operating mode restored. Active demo sessions remain intact.');
-                        fetchData();
-                      } catch (err) {
-                        error(err.message || 'Failed to restore normal mode');
-                      } finally {
-                        setSavingCfg(false);
-                      }
-                    }}
-                    className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-amber-400 text-amber-800 dark:text-amber-200 text-[11px] font-bold hover:bg-amber-100"
-                  >
-                    Restore Normal Mode
-                  </button>
-                )}
-                <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
-                  <input
-                    type="checkbox"
-                    disabled={!isAdmin}
-                    checked={Boolean(cfgForm.testingMode?.enabled)}
-                    onChange={(e) =>
-                      setCfgForm({
-                        ...cfgForm,
-                        testingMode: { ...(cfgForm.testingMode || {}), enabled: e.target.checked }
-                      })
-                    }
-                    className="rounded border-amber-400 text-amber-600"
-                  />
-                  Enable Viva Mode
-                </label>
-              </div>
-            </div>
-
-            {cfgForm.testingMode?.enabled && (
-              <div className="space-y-3 pt-1">
-                <div className="p-2.5 rounded-xl bg-amber-100/80 dark:bg-amber-900/30 border border-amber-300 dark:border-amber-700 text-[11px] text-amber-900 dark:text-amber-200 font-medium">
-                  ⚠️ Warning: Viva / Demo Mode is active. Approved accounts can book immediate 1–10 minute sessions with accelerated reminders and 10s overstay grace.
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Default Dur (min)</label>
-                    <input
-                      type="number"
-                      min="1"
-                      max="10"
-                      disabled={!isAdmin}
-                      value={cfgForm.testingMode?.defaultDurationMinutes ?? 2}
-                      onChange={(e) =>
-                        setCfgForm({
-                          ...cfgForm,
-                          testingMode: { ...(cfgForm.testingMode || {}), defaultDurationMinutes: e.target.value }
-                        })
-                      }
-                      className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Min Advance (min)</label>
-                    <input
-                      type="number"
-                      min="0"
-                      max="60"
-                      disabled={!isAdmin}
-                      value={cfgForm.testingMode?.minAdvanceBookingMinutes ?? 0}
-                      onChange={(e) =>
-                        setCfgForm({
-                          ...cfgForm,
-                          testingMode: { ...(cfgForm.testingMode || {}), minAdvanceBookingMinutes: e.target.value }
-                        })
-                      }
-                      className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Entry Grace (sec)</label>
-                    <input
-                      type="number"
-                      min="5"
-                      max="300"
-                      disabled={!isAdmin}
-                      value={cfgForm.testingMode?.entryGraceSeconds ?? 30}
-                      onChange={(e) =>
-                        setCfgForm({
-                          ...cfgForm,
-                          testingMode: { ...(cfgForm.testingMode || {}), entryGraceSeconds: e.target.value }
-                        })
-                      }
-                      className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">1st Reminder (sec)</label>
-                    <input
-                      type="number"
-                      min="10"
-                      max="600"
-                      disabled={!isAdmin}
-                      value={cfgForm.testingMode?.firstReminderSecondsBeforeEnd ?? 60}
-                      onChange={(e) =>
-                        setCfgForm({
-                          ...cfgForm,
-                          testingMode: { ...(cfgForm.testingMode || {}), firstReminderSecondsBeforeEnd: e.target.value }
-                        })
-                      }
-                      className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Final Reminder (sec)</label>
-                    <input
-                      type="number"
-                      min="5"
-                      max="300"
-                      disabled={!isAdmin}
-                      value={cfgForm.testingMode?.finalReminderSecondsBeforeEnd ?? 30}
-                      onChange={(e) =>
-                        setCfgForm({
-                          ...cfgForm,
-                          testingMode: { ...(cfgForm.testingMode || {}), finalReminderSecondsBeforeEnd: e.target.value }
-                        })
-                      }
-                      className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">Overstay Grace (sec)</label>
-                    <input
-                      type="number"
-                      min="5"
-                      max="300"
-                      disabled={!isAdmin}
-                      value={cfgForm.testingMode?.overstayGraceSeconds ?? 10}
-                      onChange={(e) =>
-                        setCfgForm({
-                          ...cfgForm,
-                          testingMode: { ...(cfgForm.testingMode || {}), overstayGraceSeconds: e.target.value }
-                        })
-                      }
-                      className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
-                    />
-                  </div>
-                </div>
-
-                {isAdmin && usersList.length > 0 && (
-                  <div className="pt-1">
-                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                      Approved Demo Accounts (leave all unchecked to allow any user; check specific accounts to restrict)
-                    </label>
-                    <div className="max-h-28 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 p-2 rounded-xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800">
-                      {usersList
-                        .filter((u) => u.role === 'student' || u.role === 'faculty')
-                        .map((u) => {
-                          const list = Array.isArray(cfgForm.testingMode?.allowedUserIds) ? cfgForm.testingMode.allowedUserIds : [];
-                          const checked = list.includes(u.id);
-                          return (
-                            <label key={u.id} className="flex items-center gap-1.5 text-[11px] truncate cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={(e) => {
-                                  const nextIds = e.target.checked
-                                    ? [...list, u.id]
-                                    : list.filter((id) => id !== u.id);
-                                  setCfgForm({
-                                    ...cfgForm,
-                                    testingMode: { ...(cfgForm.testingMode || {}), allowedUserIds: nextIds }
-                                  });
-                                }}
-                                className="rounded border-amber-400 text-amber-600"
-                              />
-                              <span className="truncate">{u.name} ({u.email})</span>
-                            </label>
-                          );
-                        })}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
           </div>
 
           {isAdmin && (

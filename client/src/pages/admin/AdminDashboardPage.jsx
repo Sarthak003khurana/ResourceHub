@@ -19,6 +19,7 @@ export default function AdminDashboardPage() {
   const [analytics, setAnalytics] = useState(null);
   const [dbStatus, setDbStatus] = useState(null);
   const [dbBusy, setDbBusy] = useState(false);
+  const [aiRefreshing, setAiRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState(null);
 
@@ -26,28 +27,43 @@ export default function AdminDashboardPage() {
   const mostBorrowedCanvasRef = useRef(null);
   const categoryCanvasRef = useRef(null);
   const overdueCanvasRef = useRef(null);
+  const seatDemandCanvasRef = useRef(null);
 
   // Chart instances ref for cleanup
   const chartInstancesRef = useRef({});
 
-  const fetchAnalytics = useCallback(async () => {
+  const fetchAnalytics = useCallback(async (forceRefresh = false) => {
+    const isRefresh = forceRefresh === true;
     try {
-      setLoading(true);
+      if (isRefresh) {
+        setAiRefreshing(true);
+      } else {
+        setLoading(true);
+      }
       setFetchError(null);
+      const endpoint = isRefresh ? '/api/analytics/overview?refresh=true' : '/api/analytics/overview';
       const [data, dbRes] = await Promise.all([
-        API.get('/api/analytics/overview'),
+        API.get(endpoint),
         API.get('/api/admin/database/status').catch(() => null)
       ]);
       setAnalytics(data);
       if (dbRes) setDbStatus(dbRes);
+      if (isRefresh) {
+        if (data?.aiMeta?.aiGenerated) {
+          success?.('AI analytics refreshed from Gemini');
+        } else {
+          error(data?.aiMeta?.reason || 'Gemini unavailable; showing verified fallback analytics');
+        }
+      }
     } catch (err) {
       const msg = err.message || 'Failed to load analytics overview';
-      setFetchError(msg);
+      if (!isRefresh) setFetchError(msg);
       error(msg);
     } finally {
       setLoading(false);
+      setAiRefreshing(false);
     }
-  }, [error]);
+  }, [error, success]);
 
   useEffect(() => {
     fetchAnalytics();
@@ -159,6 +175,41 @@ export default function AdminDashboardPage() {
       });
     }
 
+    // 4. Hourly Seat Demand Chart (Bar)
+    if (seatDemandCanvasRef.current && Array.isArray(analytics.seatDemand?.hourlyDemand)) {
+      const rows = analytics.seatDemand.hourlyDemand;
+      chartInstancesRef.current.seatDemand = new Chart(seatDemandCanvasRef.current, {
+        type: 'bar',
+        data: {
+          labels: rows.map((r) => r.hour),
+          datasets: [
+            {
+              label: 'Avg Booking Demand',
+              data: rows.map((r) => r.avgBookingDemand || 0),
+              backgroundColor: '#4F46E5',
+              borderRadius: 6,
+            },
+            {
+              label: 'Avg Physical Occupancy',
+              data: rows.map((r) => r.avgPhysicalOccupancy || 0),
+              backgroundColor: '#10B981',
+              borderRadius: 6,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom' },
+          },
+          scales: {
+            y: { beginAtZero: true, ticks: { precision: 0 } },
+          },
+        },
+      });
+    }
+
     // Cleanup function: destroy charts on unmount or refresh (Point 39 cleanup)
     return () => {
       Object.values(chartInstancesRef.current).forEach((chart) => {
@@ -196,13 +247,39 @@ export default function AdminDashboardPage() {
   return (
     <div className="space-y-8 animate-fade-in">
       {/* Title */}
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
-          System Analytics &amp; Intelligence
-        </h1>
-        <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-          High-level operational overview, resource turnover, and penalty metrics.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
+              System Analytics &amp; Intelligence
+            </h1>
+            {analytics?.aiMeta?.aiGenerated ? (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                ✨ AI-Powered ({analytics.aiMeta.cached ? 'Cached' : 'Live'})
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                Verified Fallback ({analytics?.aiMeta?.status || 'OFFLINE'})
+              </span>
+            )}
+          </div>
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+            High-level operational overview, resource turnover, and penalty metrics.
+            {analytics?.aiMeta?.generatedAt && (
+              <span className="ml-2 text-[11px] text-slate-400">
+                • Last AI analysis: {new Date(analytics.aiMeta.generatedAt).toLocaleString()}
+              </span>
+            )}
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={aiRefreshing}
+          onClick={() => fetchAnalytics(true)}
+          className="px-3 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 text-xs font-semibold text-indigo-600 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 disabled:opacity-50"
+        >
+          {aiRefreshing ? 'Refreshing AI...' : '✨ Refresh AI Analysis'}
+        </button>
       </div>
 
       {/* KPI Cards */}
@@ -366,6 +443,92 @@ export default function AdminDashboardPage() {
           </div>
           {dbStatus.lastError && (
             <p className="text-[11px] text-rose-500">Last DB Notice: {dbStatus.lastError}</p>
+          )}
+        </div>
+      )}
+
+      {/* AI Seat Demand & Availability Analysis */}
+      {analytics?.seatDemand && (
+        <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 border border-slate-100 dark:border-slate-800 shadow-sm space-y-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="text-base font-bold text-slate-800 dark:text-slate-200">
+                AI Seat Demand &amp; Availability Analysis
+              </h3>
+              <p className="text-xs text-slate-400 mt-0.5">
+                {analytics.seatDemand.timezone} • Hours {analytics.seatDemand.operatingHours} • Capacity {analytics.seatDemand.totalCapacity.toLocaleString()} seats • Non-Viva sample: {analytics.seatDemand.sampleSizeBookings} booking(s)
+              </p>
+            </div>
+            <div className="text-xs text-right text-slate-500 dark:text-slate-400">
+              <div>
+                Physical occupancy: <strong>{analytics.seatDemand.currentLiveSnapshot?.recordedPhysicalOccupancy ?? 0}</strong> • Reserved (not arrived): <strong>{analytics.seatDemand.currentLiveSnapshot?.reservedNotArrived ?? 0}</strong>
+              </div>
+              <div>
+                Remaining bookable now: <strong>{(analytics.seatDemand.currentLiveSnapshot?.remainingBookableCapacity ?? analytics.seatDemand.totalCapacity).toLocaleString()}</strong> seats
+              </div>
+            </div>
+          </div>
+
+          {analytics.seatDemand.insufficientHistoricalData && (
+            <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-xs text-amber-800 dark:text-amber-300">
+              Insufficient historical booking data ({analytics.seatDemand.sampleSizeBookings} verified non-Viva booking(s) recorded). Peak/off-peak predictions are withheld until sufficient genuine history accumulates; live seat capacity remains available above.
+            </div>
+          )}
+
+          <div className="h-64 flex items-center justify-center">
+            <canvas ref={seatDemandCanvasRef} />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60">
+              <div className="text-slate-400">Most Frequently Booked Hours</div>
+              <div className="font-bold mt-0.5">
+                {analytics.seatDemand.mostBookedHours?.length ? analytics.seatDemand.mostBookedHours.join(', ') : 'Insufficient data'}
+              </div>
+            </div>
+            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60">
+              <div className="text-slate-400">Least Frequently Booked Hours</div>
+              <div className="font-bold mt-0.5">
+                {analytics.seatDemand.leastBookedHours?.length ? analytics.seatDemand.leastBookedHours.join(', ') : 'Insufficient data'}
+              </div>
+            </div>
+            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60">
+              <div className="text-slate-400">Hours with Most Available Seats</div>
+              <div className="font-bold mt-0.5">
+                {analytics.seatDemand.mostAvailableHours?.length ? analytics.seatDemand.mostAvailableHours.join(', ') : 'Insufficient data'}
+              </div>
+            </div>
+            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60">
+              <div className="text-slate-400">Highest Physical Occupancy Hours</div>
+              <div className="font-bold mt-0.5">
+                {analytics.seatDemand.highestOccupancyHours?.length ? analytics.seatDemand.highestOccupancyHours.join(', ') : 'Insufficient data'}
+              </div>
+            </div>
+            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60">
+              <div className="text-slate-400">Peak Booking Hours</div>
+              <div className="font-bold mt-0.5">
+                {analytics.seatDemand.peakBookingHours?.length ? analytics.seatDemand.peakBookingHours.join(', ') : 'Insufficient data'}
+              </div>
+            </div>
+            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60">
+              <div className="text-slate-400">Recommended Visiting Hours</div>
+              <div className="font-bold mt-0.5">
+                {analytics.seatDemand.recommendedVisitingHours?.length ? analytics.seatDemand.recommendedVisitingHours.join(', ') : 'Insufficient data'}
+              </div>
+            </div>
+          </div>
+
+          {analytics.seatDemand.aiExplanation && (
+            <div className="p-4 rounded-2xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/60 text-xs text-slate-700 dark:text-slate-300 space-y-1">
+              <div className="font-bold text-indigo-700 dark:text-indigo-300">Gemini Pattern Analysis</div>
+              <p>{analytics.seatDemand.aiExplanation}</p>
+              {analytics.seatDemand.analysisLimitations && (
+                <p className="text-slate-500 dark:text-slate-400">Limitations: {analytics.seatDemand.analysisLimitations}</p>
+              )}
+              <p className="text-[11px] text-slate-400 pt-1">
+                {analytics.seatDemand.disclaimer || 'Historical observations do not guarantee future seat availability.'}
+              </p>
+            </div>
           )}
         </div>
       )}

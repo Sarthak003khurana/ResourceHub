@@ -11,7 +11,7 @@
 require('dotenv').config();
 
 const mongoose = require('mongoose');
-const { sanitizeCredentials } = require('./mongodb');
+const { sanitizeCredentials, normalizeMongoUri, extractDbNameFromUri } = require('./mongodb');
 
 async function checkConnection() {
   console.log('');
@@ -19,9 +19,9 @@ async function checkConnection() {
   console.log(' ResourceHub - MongoDB Atlas Connectivity Check');
   console.log('============================================================');
 
-  const uri = process.env.MONGODB_URI || process.env.MONGO_URI;
+  const rawUri = process.env.MONGODB_URI || process.env.MONGO_URI;
 
-  if (!uri) {
+  if (!rawUri) {
     console.log(' Connection Status : NOT CONFIGURED');
     console.log(' Cluster           : Cluster0');
     console.log(' Target Database   : resourcehub');
@@ -33,9 +33,12 @@ async function checkConnection() {
     return { status: 'not_configured' };
   }
 
+  const uri = normalizeMongoUri(rawUri);
+  const targetDb = extractDbNameFromUri(uri);
+
   try {
     await mongoose.connect(uri, {
-      dbName: 'resourcehub',
+      dbName: targetDb,
       serverSelectionTimeoutMS: 5000,
       connectTimeoutMS: 8000,
       socketTimeoutMS: 30000

@@ -7,17 +7,53 @@ export default function SimulatedCallOverlay() {
   const navigate = useNavigate();
   const [speaking, setSpeaking] = useState(false);
   const [audioBlocked, setAudioBlocked] = useState(false);
+  const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const audioCtxRef = useRef(null);
+  const ringIntervalRef = useRef(null);
+
+  const ensureAudioContext = async () => {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+      audioCtxRef.current = new AudioCtx();
+    }
+    const ctx = audioCtxRef.current;
+    if (ctx.state === 'suspended') {
+      try {
+        await ctx.resume();
+      } catch {
+        // Autoplay restriction still active until user gesture
+      }
+    }
+    const running = ctx.state === 'running';
+    setAudioUnlocked(running);
+    if (!running) {
+      setAudioBlocked(true);
+    }
+    return ctx;
+  };
+
+  useEffect(() => {
+    const unlockOnGesture = () => {
+      ensureAudioContext().catch(() => {});
+    };
+    window.addEventListener('pointerdown', unlockOnGesture, { passive: true });
+    window.addEventListener('keydown', unlockOnGesture, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlockOnGesture);
+      window.removeEventListener('keydown', unlockOnGesture);
+    };
+  }, []);
 
   const stopAudio = () => {
     try {
+      if (ringIntervalRef.current) {
+        clearInterval(ringIntervalRef.current);
+        ringIntervalRef.current = null;
+      }
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
-      }
-      if (audioCtxRef.current) {
-        audioCtxRef.current.close().catch(() => {});
-        audioCtxRef.current = null;
       }
     } catch {
       // Ignore cleanup errors
@@ -25,27 +61,42 @@ export default function SimulatedCallOverlay() {
     setSpeaking(false);
   };
 
-  const playVoicePrompt = () => {
+  const playRingChime = async () => {
+    try {
+      const ctx = await ensureAudioContext();
+      if (!ctx || ctx.state !== 'running') {
+        setAudioBlocked(true);
+        return false;
+      }
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(523.25, now);
+      osc.frequency.setValueAtTime(659.25, now + 0.16);
+      osc.frequency.setValueAtTime(783.99, now + 0.34);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.65);
+      setAudioBlocked(false);
+      return true;
+    } catch {
+      setAudioBlocked(true);
+      return false;
+    }
+  };
+
+  const playVoicePrompt = async () => {
     if (!pendingCall) return;
     stopAudio();
     try {
-      // Gentle simulated ringtone chime using Web Audio API
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (AudioCtx) {
-        const ctx = new AudioCtx();
-        audioCtxRef.current = ctx;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(523.25, ctx.currentTime);
-        osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.18);
-        gain.gain.setValueAtTime(0.06, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.5);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.5);
-      }
+      await playRingChime();
+      ringIntervalRef.current = setInterval(() => {
+        playRingChime().catch(() => {});
+      }, 2500);
 
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         const text =
@@ -132,14 +183,17 @@ export default function SimulatedCallOverlay() {
             </p>
           </div>
 
-          <div className="flex items-center justify-center gap-2">
+          <div className="flex flex-wrap items-center justify-center gap-2">
             <button
               type="button"
               onClick={playVoicePrompt}
               className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700"
             >
-              {speaking ? '🔊 Speaking...' : audioBlocked ? '▶️ Play Voice Alert' : '🔊 Replay Voice'}
+              {speaking ? '🔊 Speaking...' : audioBlocked ? '▶️ Enable Audio Alerts & Play' : '🔊 Replay Voice'}
             </button>
+            <span className="text-[11px] text-slate-400">
+              {audioBlocked ? 'Autoplay paused — click to enable audio' : audioUnlocked ? '🔔 Ringtone active' : ''}
+            </span>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2">

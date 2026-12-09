@@ -6,11 +6,15 @@
 // ============================================
 
 const express = require('express');
+const admin = require('firebase-admin');
 
 const db = require('../db');
+const firestore = admin.firestore();
 
 const { requireAuth } = require('../middleware/auth');
 const { allowRoles } = require('../middleware/rbac');
+const { NOTIFICATION_EVENT_TYPES, enqueueOutboxEvent } = require('../services/notificationOutboxService');
+const { isQuotaExhaustedError } = require('../utils/firestoreQuota');
 
 const router = express.Router();
 
@@ -91,6 +95,13 @@ router.get(
         error
       );
 
+      if (error.statusCode === 503 || isQuotaExhaustedError(error)) {
+        return res.status(503).json({
+          unavailable: true,
+          code: error.code || 'SERVICE_UNAVAILABLE',
+          message: error.message || 'Fines service is temporarily unavailable.'
+        });
+      }
 
       res.status(500).json({
 
@@ -122,90 +133,40 @@ router.post(
 
     try {
 
-      // ----------------------------------------
-      // Find fine
-      // ----------------------------------------
+      const fineRef = firestore.collection('fines').doc(req.params.id);
+      const isAdminRole = ADMIN_ROLES.includes(req.user.role);
 
-      const fine =
-        await db.findById(
-          'fines',
-          req.params.id
-        );
+      const updated = await firestore.runTransaction(async (transaction) => {
+        const fineDoc = await transaction.get(fineRef);
+        if (!fineDoc.exists) {
+          const err = new Error('Fine not found');
+          err.statusCode = 404;
+          throw err;
+        }
 
+        const fine = { id: fineDoc.id, ...fineDoc.data() };
+        const isOwner = fine.userId === req.user.id;
 
-      if (!fine) {
+        if (!isOwner && !isAdminRole) {
+          const err = new Error('You can only pay your own fines');
+          err.statusCode = 403;
+          throw err;
+        }
 
-        return res.status(404).json({
+        if (fine.paid === true || fine.status === 'paid') {
+          const err = new Error('This fine has already been paid');
+          err.statusCode = 409;
+          throw err;
+        }
 
-          message:
-            'Fine not found'
-
-        });
-
-      }
-
-
-      // ----------------------------------------
-      // Check authorization
-      // ----------------------------------------
-
-      const isOwner =
-        fine.userId ===
-        req.user.id;
-
-
-      const isAdminRole =
-        ADMIN_ROLES.includes(
-          req.user.role
-        );
-
-
-      if (
-        !isOwner &&
-        !isAdminRole
-      ) {
-
-        return res.status(403).json({
-
-          message:
-            'You can only pay your own fines'
-
-        });
-
-      }
-
-
-      // ----------------------------------------
-      // Prevent paying an already-paid fine
-      // ----------------------------------------
-
-      if (fine.paid === true) {
-
-        return res.status(409).json({
-
-          message:
-            'This fine has already been paid'
-
-        });
-
-      }
-
-
-      // ----------------------------------------
-      // Update fine
-      // ----------------------------------------
-
-      const updated =
-        await db.update(
-          'fines',
-          fine.id,
-          {
-            paid: true,
-            status: 'paid',
-            paidAt:
-              new Date().toISOString()
-          }
-        );
+        const patch = {
+          paid: true,
+          status: 'paid',
+          paidAt: new Date().toISOString()
+        };
+        transaction.update(fineRef, patch);
+        return { ...fine, ...patch };
+      });
 
 
       if (!updated) {
@@ -220,6 +181,19 @@ router.post(
       }
 
 
+      enqueueOutboxEvent(null, {
+        eventType: NOTIFICATION_EVENT_TYPES.FINE_PAID,
+        recipientUserId: updated.userId,
+        reservationId: updated.reservationId || null,
+        deduplicationKey: `${updated.id}_paid`,
+        payload: {
+          fineId: updated.id,
+          itemTitle: updated.itemTitle || 'Library Fine',
+          amount: updated.amount,
+          paidAt: updated.paidAt
+        }
+      }).catch((err) => console.warn('Outbox enqueue warning (fine paid):', err.message));
+
       res.json(updated);
 
     }
@@ -231,10 +205,12 @@ router.post(
       );
 
 
-      res.status(500).json({
+      res.status(error.statusCode || 500).json({
 
         message:
-          'Could not process fine payment'
+          error.statusCode
+            ? error.message
+            : 'Could not process fine payment'
 
       });
 

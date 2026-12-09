@@ -9,9 +9,25 @@ const express = require('express');
 const { getMongoStatus } = require('../mongodb');
 const DemoCategory = require('../models/DemoCategory');
 const DemoItem = require('../models/DemoItem');
-const AuditLog = require('../models/AuditLog');
+const { requireAuth } = require('../middleware/auth');
+const { allowRoles } = require('../middleware/rbac');
 
 const router = express.Router();
+
+// Disable demo endpoints in production unless explicitly enabled
+function guardDemoEnvironment(req, res, next) {
+  if (process.env.NODE_ENV === 'production' && process.env.ENABLE_MONGO_DEMO !== 'true') {
+    return res.status(404).json({
+      success: false,
+      message: 'Endpoint not found'
+    });
+  }
+  return next();
+}
+
+router.use(guardDemoEnvironment);
+router.use(requireAuth);
+router.use(allowRoles('admin'));
 
 // Middleware ensuring MongoDB is connected before running demo operations
 function requireMongo(req, res, next) {
@@ -114,7 +130,15 @@ router.post('/items', requireMongo, async (req, res, next) => {
 
 router.put('/items/:id', requireMongo, async (req, res, next) => {
   try {
-    const updated = await DemoItem.findByIdAndUpdate(req.params.id, req.body, {
+    const allowedFields = ['title', 'type', 'category', 'quantity', 'finePerDay', 'status'];
+    const updates = {};
+    for (const key of allowedFields) {
+      if (req.body[key] !== undefined) {
+        updates[key] = req.body[key];
+      }
+    }
+
+    const updated = await DemoItem.findByIdAndUpdate(req.params.id, updates, {
       new: true,
       runValidators: true
     }).populate('category', 'name description');

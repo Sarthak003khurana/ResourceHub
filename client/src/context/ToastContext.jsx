@@ -7,7 +7,7 @@
 // - Point 43: Context API for Global Toast Triggering
 // ============================================
 
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback, useMemo } from 'react';
 
 const ToastContext = createContext(null);
 
@@ -40,8 +40,13 @@ export function ToastProvider({ children }) {
   const warning = useCallback((msg, duration) => showToast(msg, 'warning', duration), [showToast]);
   const info = useCallback((msg, duration) => showToast(msg, 'info', duration), [showToast]);
 
+  const contextValue = useMemo(
+    () => ({ showToast, success, error, warning, info, removeToast }),
+    [showToast, success, error, warning, info, removeToast]
+  );
+
   return (
-    <ToastContext.Provider value={{ showToast, success, error, warning, info, removeToast }}>
+    <ToastContext.Provider value={contextValue}>
       {children}
       {/* Toast Container */}
       <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none">

@@ -7,8 +7,9 @@
 // - Point 39: useEffect for Initial Session Loading
 // ============================================
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { authService } from '../services/authService.js';
+import API from '../services/api.js';
 import { Storage } from '../utils/storage.js';
 
 const AuthContext = createContext(null);
@@ -40,6 +41,12 @@ function getInitialSession() {
     Storage.remove('user');
     return { user: null, token: null };
   }
+
+  // Pin hydrated session to this tab's sessionStorage so another tab cannot overwrite it
+  try {
+    sessionStorage.setItem('user', JSON.stringify(storedUser));
+    sessionStorage.setItem('token', JSON.stringify(storedToken));
+  } catch {}
 
   return { user: storedUser, token: storedToken };
 }
@@ -113,13 +120,60 @@ export function AuthProvider({ children }) {
     setToken(null);
   };
 
-  const updateUser = (updated) => {
+  const updateUser = useCallback((updated) => {
     setUser((prev) => {
+      if (!prev) return prev;
       const next = { ...prev, ...updated };
       Storage.set('user', next);
       return next;
     });
-  };
+  }, []);
+
+  const refreshUser = useCallback(async () => {
+    const activeToken = Storage.get('token', null);
+    if (!activeToken || isTokenExpired(activeToken)) return null;
+    try {
+      const fresh = await API.get('/api/auth/me');
+      if (fresh && fresh.id) {
+        setUser((prev) => {
+          if (
+            prev &&
+            prev.id === fresh.id &&
+            prev.name === fresh.name &&
+            prev.email === fresh.email &&
+            prev.role === fresh.role &&
+            Boolean(prev.vivaModeAccess) === Boolean(fresh.vivaModeAccess) &&
+            Boolean(prev.mustChangePassword) === Boolean(fresh.mustChangePassword) &&
+            (prev.tokenVersion ?? 0) === (fresh.tokenVersion ?? 0) &&
+            prev.authProvider === fresh.authProvider
+          ) {
+            return prev;
+          }
+          Storage.set('user', fresh);
+          return fresh;
+        });
+        return fresh;
+      }
+    } catch {
+      // Keep current session state on transient network errors
+    }
+    return null;
+  }, []);
+
+  // Refresh authoritative user permissions on mount, focus, and network reconnect
+  useEffect(() => {
+    if (!token) return undefined;
+    refreshUser();
+    const handleSync = () => {
+      refreshUser();
+    };
+    window.addEventListener('focus', handleSync);
+    window.addEventListener('online', handleSync);
+    return () => {
+      window.removeEventListener('focus', handleSync);
+      window.removeEventListener('online', handleSync);
+    };
+  }, [token, refreshUser]);
 
   // Role helper utilities
   const role = user?.role || 'student';
@@ -130,25 +184,42 @@ export function AuthProvider({ children }) {
   const isStudent = role === 'student';
   const mustChangePassword = user?.mustChangePassword === true;
 
-  const value = {
-    user,
-    token,
-    isAuthenticated: !!token && !!user,
-    loading,
-    mustChangePassword,
-    role,
-    isAdmin,
-    isLabManager,
-    isManager,
-    isFaculty,
-    isStudent,
-    login,
-    register,
-    loginWithGoogle,
-    changePassword,
-    logout,
-    updateUser
-  };
+  const value = useMemo(
+    () => ({
+      user,
+      token,
+      isAuthenticated: !!token && !!user,
+      loading,
+      mustChangePassword,
+      role,
+      isAdmin,
+      isLabManager,
+      isManager,
+      isFaculty,
+      isStudent,
+      login,
+      register,
+      loginWithGoogle,
+      changePassword,
+      logout,
+      updateUser,
+      refreshUser
+    }),
+    [
+      user,
+      token,
+      loading,
+      mustChangePassword,
+      role,
+      isAdmin,
+      isLabManager,
+      isManager,
+      isFaculty,
+      isStudent,
+      updateUser,
+      refreshUser
+    ]
+  );
 
   return (
     <AuthContext.Provider value={value}>

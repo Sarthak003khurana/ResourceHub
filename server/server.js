@@ -21,6 +21,12 @@ const reservationRoutes = require('./routes/reservations');
 const waitlistRoutes = require('./routes/waitlist');
 const finesRoutes = require('./routes/fines');
 const analyticsRoutes = require('./routes/analytics');
+const libraryRoutes = require('./routes/library');
+const notificationRoutes = require('./routes/notifications');
+const assistantRoutes = require('./routes/assistant');
+const circulationRoutes = require('./routes/circulation');
+
+const adminDbRoutes = require('./routes/adminDb');
 const { initMongoDB } = require('./mongodb');
 const mongoDemoRoutes = require('./routes/mongoDemo');
 
@@ -29,6 +35,10 @@ const app = express();
 // Initialize MongoDB Atlas connection if MONGODB_URI is configured
 initMongoDB().then(async (status) => {
   if (status && status.isConnected) {
+    try {
+      const { hydrateRouterState } = require('./services/databaseRouter');
+      await hydrateRouterState();
+    } catch {}
     try {
       const { ensureBooksMigrated } = require('./migrate-books-to-mongo');
       await ensureBooksMigrated();
@@ -57,11 +67,26 @@ const STATIC_DIR = fs.existsSync(CLIENT_DIST) ? CLIENT_DIST : CLIENT_DIR;
 // Allow all origins dynamically while supporting credentials (cookies / auth headers).
 // Reflecting the incoming origin guarantees that any deployment domain
 // (e.g. https://sarthak.sbs, Vercel, localhost, custom domains) is permitted.
+const allowedOrigins = (process.env.CORS_ORIGIN || '')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
 const corsOptions = {
-  origin: true,
+  origin: (origin, callback) => {
+    // Allow non-browser / same-origin requests (no Origin header)
+    if (!origin) return callback(null, true);
+    if (process.env.NODE_ENV !== 'production') {
+      return callback(null, true);
+    }
+    if (allowedOrigins.length === 0 || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error('Not allowed by CORS'));
+  },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With']
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Idempotency-Key']
 };
 
 app.use(cors(corsOptions));
@@ -93,7 +118,17 @@ app.use('/api/fines', finesRoutes);
 
 app.use('/api/analytics', analyticsRoutes);
 
+app.use('/api/library', libraryRoutes);
+
+app.use('/api/notifications', notificationRoutes);
+
+app.use('/api/assistant', assistantRoutes);
+
+app.use('/api/circulation', circulationRoutes);
+
 app.use('/api/mongo-demo', mongoDemoRoutes);
+
+app.use('/api/admin/database', adminDbRoutes);
 
 // ============================================
 // HEALTH CHECK
@@ -142,7 +177,7 @@ app.use(errorHandler);
 
 // 0.0.0.0 is important when deploying to platforms
 // such as Render. It also works normally on localhost.
-app.listen(PORT, '0.0.0.0', () => {
+const server = app.listen(PORT, '0.0.0.0', () => {
   console.log('');
   console.log('============================================');
   console.log(' Library Management System');
@@ -152,4 +187,59 @@ app.listen(PORT, '0.0.0.0', () => {
   console.log(' Firebase Admin authentication enabled');
   console.log('============================================');
   console.log('');
+
+  try {
+    const { startScheduler, rescheduleScheduler } = require('./services/librarySchedulerService');
+    const { startDeliveryWorker, rescheduleDeliveryWorker } = require('./services/notificationDeliveryService');
+    const { startRealtimeSyncTailer } = require('./services/libraryRealtimeService');
+    const { captureOccupancySnapshot } = require('./services/libraryAnalyticsService');
+    const { evaluateOperationalAlerts } = require('./services/libraryAlertService');
+    const { hydrateDailyQuota } = require('./services/ai/quotaManager');
+    const { getLibraryConfig } = require('./services/libraryService');
+    const { isQuotaCircuitOpen } = require('./utils/firestoreQuota');
+    require('./services/librarySessionService');
+    require('./services/libraryWaitlistService');
+    const { getRouterConfig } = require('./services/databaseRouter');
+    if (getRouterConfig().primary === 'mongodb') {
+      console.log('ℹ️ MongoDB-primary controlled mode: Firestore background pollers paused.');
+    } else {
+      hydrateDailyQuota().catch(() => {});
+      startScheduler({ intervalMs: 60000 });
+      startDeliveryWorker({ intervalMs: 60000 });
+      getLibraryConfig().then((cfg) => {
+        if (cfg?.testingMode?.enabled) {
+          const ms = Math.max(3000, Number(cfg.testingMode.schedulerIntervalMs || 5000));
+          rescheduleScheduler(ms);
+          rescheduleDeliveryWorker(ms);
+        }
+      }).catch(() => {});
+      startRealtimeSyncTailer({ intervalMs: 15000 });
+      const monitorTimer = setInterval(() => {
+        if (isQuotaCircuitOpen()) return;
+        captureOccupancySnapshot().catch(() => {});
+        evaluateOperationalAlerts().catch(() => {});
+      }, 300000);
+      if (typeof monitorTimer.unref === 'function') monitorTimer.unref();
+    }
+  } catch (err) {
+    console.warn('Scheduler startup notice:', err.message);
+  }
 });
+
+function gracefulShutdown(signal) {
+  console.log(`Received ${signal}. Shutting down gracefully...`);
+  try {
+    const { stopScheduler } = require('./services/librarySchedulerService');
+    const { stopDeliveryWorker } = require('./services/notificationDeliveryService');
+    const { stopRealtimeSyncTailer } = require('./services/libraryRealtimeService');
+    stopScheduler();
+    stopDeliveryWorker();
+    stopRealtimeSyncTailer();
+  } catch {
+    // Ignore
+  }
+  server.close(() => process.exit(0));
+}
+
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));

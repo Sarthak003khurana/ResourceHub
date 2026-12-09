@@ -12,9 +12,16 @@
     "dev:client": "npm --prefix client run dev",
     "build": "npm --prefix client run build",
     "seed": "node server/data/seed.js",
-    "test": "node --test"
+    "emulator:firestore": "firebase emulators:start --only firestore --project resourcehub-viva-local",
+    "seed:viva": "node -e \"process.env.FIRESTORE_EMULATOR_HOST='127.0.0.1:8080'; process.env.FIREBASE_PROJECT_ID='resourcehub-viva-local'; require('./scripts/seed-viva-emulator.js')\"",
+    "dev:viva": "node scripts/start-viva-dev.js",
+    "test": "node --test",
+    "test:login": "jest jest/Login.test.jsx --verbose",
+    "test:jest": "jest --verbose",
+    "test:coverage": "jest --coverage --verbose"
   },
   "dependencies": {
+    "@google/genai": "^3.7.0",
     "bcryptjs": "^2.4.3",
     "concurrently": "^10.0.6",
     "cors": "^2.8.6",
@@ -29,6 +36,16 @@
     "resend": "^6.22.1"
   },
   "devDependencies": {
+    "@babel/core": "^8.1.5",
+    "@babel/preset-env": "^8.1.5",
+    "@babel/preset-react": "^8.1.5",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.14",
+    "babel-jest": "^30.5.2",
+    "identity-obj-proxy": "^3.0.0",
+    "jest": "^30.5.2",
+    "jest-environment-jsdom": "^30.5.2",
     "nodemon": "^3.1.14"
   },
   "engines": {

@@ -5,11 +5,16 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { BrowserMultiFormatReader } from '@zxing/browser';
+import { BarcodeFormat, DecodeHintType } from '@zxing/library';
 
 export default function CameraScanner({ active = true, onScan, cooldownMs = 2500 }) {
   const videoRef = useRef(null);
   const controlsRef = useRef(null);
   const lastScanRef = useRef({ text: '', time: 0 });
+  const onScanRef = useRef(onScan);
+  useEffect(() => {
+    onScanRef.current = onScan;
+  }, [onScan]);
 
   const [devices, setDevices] = useState([]);
   const [selectedDeviceId, setSelectedDeviceId] = useState('');
@@ -66,12 +71,37 @@ export default function CameraScanner({ active = true, onScan, cooldownMs = 2500
           videoDevices[0]?.deviceId ||
           undefined;
 
-        const reader = new BrowserMultiFormatReader();
+        // Restrict to QR + standard 1D library barcodes so MicroQR/exotic readers don't flood the console
+        const hints = new Map();
+        hints.set(DecodeHintType.POSSIBLE_FORMATS, [
+          BarcodeFormat.QR_CODE,
+          BarcodeFormat.CODE_128,
+          BarcodeFormat.CODE_39,
+          BarcodeFormat.EAN_13,
+          BarcodeFormat.EAN_8,
+          BarcodeFormat.UPC_A
+        ]);
+        const reader = new BrowserMultiFormatReader(hints, {
+          delayBetweenScanAttempts: 250,
+          delayBetweenScanSuccess: cooldownMs
+        });
         const controls = await reader.decodeFromVideoDevice(
           preferred,
           videoRef.current,
-          (result) => {
-            if (!result || !mounted) return;
+          (result, err) => {
+            if (!mounted) return;
+            if (err) {
+              const errName = String(err?.name || '');
+              const isExpectedFrameMiss =
+                errName === 'NotFoundException' ||
+                errName === 'ChecksumException' ||
+                errName === 'FormatException' ||
+                /NotFoundException|ChecksumException|FormatException|No MultiFormat Readers/i.test(err?.message || '');
+              if (!isExpectedFrameMiss) {
+                console.warn('Camera scanner frame warning:', err?.message || err);
+              }
+            }
+            if (!result) return;
             const text = result.getText();
             const now = Date.now();
             if (
@@ -79,7 +109,7 @@ export default function CameraScanner({ active = true, onScan, cooldownMs = 2500
               (text !== lastScanRef.current.text || now - lastScanRef.current.time > cooldownMs)
             ) {
               lastScanRef.current = { text, time: now };
-              onScan?.(text);
+              onScanRef.current?.(text);
             }
           }
         );
@@ -106,7 +136,7 @@ export default function CameraScanner({ active = true, onScan, cooldownMs = 2500
       mounted = false;
       stopCamera();
     };
-  }, [active, selectedDeviceId, cooldownMs, onScan]);
+  }, [active, selectedDeviceId, cooldownMs]);
 
   return (
     <div className="space-y-3">

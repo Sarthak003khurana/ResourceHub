@@ -3,7 +3,9 @@
 // ============================================
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { API } from '../services/api.js';
+import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { useNotifications } from '../context/NotificationContext.jsx';
 import LoadingSpinner from '../components/common/LoadingSpinner.jsx';
@@ -74,6 +76,7 @@ function formatKolkataTime(iso) {
 }
 
 export default function SmartLibraryPage() {
+  const { isAdmin } = useAuth();
   const { success, error } = useToast();
   const { sseConnected, libraryEventVersion } = useNotifications();
   const [config, setConfig] = useState(null);
@@ -117,6 +120,30 @@ export default function SmartLibraryPage() {
   const [rapidEndTime, setRapidEndTime] = useState('');
   const [rapidBooking, setRapidBooking] = useState(false);
   const [selectedExtMinutes, setSelectedExtMinutes] = useState(2);
+  const [togglingViva, setTogglingViva] = useState(false);
+
+  const handleToggleGlobalViva = async (nextEnabled) => {
+    if (!isAdmin) return;
+    setTogglingViva(true);
+    try {
+      await API.put('/api/library/admin/config', {
+        testingMode: {
+          ...(config?.testingMode || {}),
+          enabled: Boolean(nextEnabled)
+        }
+      });
+      success(
+        nextEnabled
+          ? 'Global Viva Mode enabled! Rapid booking is now active for authorized accounts.'
+          : 'Normal booking mode restored.'
+      );
+      await fetchInitialData();
+    } catch (err) {
+      error(err.message || 'Failed to update Global Viva Mode');
+    } finally {
+      setTogglingViva(false);
+    }
+  };
 
   const handleRapidTestBook = async () => {
     setRapidBooking(true);
@@ -693,7 +720,52 @@ export default function SmartLibraryPage() {
           </div>
         )}
 
-        {config.testingMode?.enabled && (
+        {isAdmin && (
+          <div className="p-4 rounded-2xl bg-slate-50/90 dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-100">
+                  ⚡ Admin Global Viva Mode Controls
+                </span>
+                <Badge variant={config.testingMode?.enabled ? 'warning' : 'default'}>
+                  {config.testingMode?.enabled ? 'GLOBAL VIVA ACTIVE' : 'NORMAL MODE ACTIVE'}
+                </Badge>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                Enable Global Viva Mode to unlock 1–10 min rapid booking &amp; simulated calls for authorized accounts.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {!config.testingMode?.enabled ? (
+                <button
+                  type="button"
+                  disabled={togglingViva}
+                  onClick={() => handleToggleGlobalViva(true)}
+                  className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm disabled:opacity-60"
+                >
+                  {togglingViva ? 'Enabling...' : 'Enable Viva Mode'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={togglingViva}
+                  onClick={() => handleToggleGlobalViva(false)}
+                  className="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-amber-400 text-amber-800 dark:text-amber-200 text-xs font-bold hover:bg-amber-50 dark:hover:bg-amber-950/30 disabled:opacity-60"
+                >
+                  {togglingViva ? 'Updating...' : 'Disable Viva Mode'}
+                </button>
+              )}
+              <Link
+                to="/admin/library"
+                className="px-3 py-2 rounded-xl border border-slate-200 dark:border-white/15 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10"
+              >
+                All Viva Settings
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {Boolean(config?.effectivePolicy?.vivaModeActive ?? config?.effectiveVivaMode) && (
           <div className="p-4 rounded-2xl bg-amber-50/80 dark:bg-amber-950/20 border border-amber-300 dark:border-amber-800 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>

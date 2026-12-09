@@ -20,6 +20,7 @@ const { requireAuth } = require('../middleware/auth');
 const {
   calculatePriority
 } = require('../utils/priorityAlgorithm');
+const { isQuotaExhaustedError } = require('../utils/firestoreQuota');
 
 const router = express.Router();
 
@@ -39,20 +40,18 @@ const router = express.Router();
 // therefore this function must be async.
 // ============================================
 
-async function enrich(entry) {
+const ADMIN_ROLES = ['admin', 'lab_manager'];
+const VALID_URGENCIES = ['normal', 'high', 'critical'];
 
-  const item =
-    await db.findById(
-      'items',
-      entry.itemId
-    );
+async function enrich(entry, itemsMap = null, usersMap = null) {
 
+  const item = itemsMap
+    ? itemsMap.get(entry.itemId)
+    : await db.findById('items', entry.itemId);
 
-  const user =
-    await db.findById(
-      'users',
-      entry.userId
-    );
+  const user = usersMap
+    ? usersMap.get(entry.userId)
+    : await db.findById('users', entry.userId);
 
 
   const {
@@ -126,33 +125,34 @@ router.get(
           'waitlist'
         );
 
-
-      // ----------------------------------------
-      // Enrich each entry
-      //
-      // Promise.all is required because enrich()
-      // is asynchronous.
-      // ----------------------------------------
+      // Batched lookups to avoid N+1 queries
+      const [allItems, allUsers] = await Promise.all([
+        db.get('items'),
+        db.get('users')
+      ]);
+      const itemsMap = new Map((allItems || []).map(i => [i.id, i]));
+      const usersMap = new Map((allUsers || []).map(u => [u.id, u]));
 
       const enriched =
         await Promise.all(
           entries.map(
             entry =>
-              enrich(entry)
+              enrich(entry, itemsMap, usersMap)
           )
         );
 
 
       // ----------------------------------------
-      // Sort by highest priority first
+      // Sort by highest priority first, deterministic tie-breaker by requestedAt
       // ----------------------------------------
 
       const list =
-        enriched.sort(
-          (a, b) =>
-            b.priorityScore -
-            a.priorityScore
-        );
+        enriched.sort((a, b) => {
+          if (b.priorityScore !== a.priorityScore) {
+            return b.priorityScore - a.priorityScore;
+          }
+          return new Date(a.requestedAt || 0).getTime() - new Date(b.requestedAt || 0).getTime();
+        });
 
 
       // ----------------------------------------
@@ -180,8 +180,13 @@ router.get(
         }
       );
 
+      // Scope visibility: managers see all; students/faculty see only their own entries with true queue position
+      const isManager = ADMIN_ROLES.includes(req.user.role);
+      const visibleList = isManager
+        ? list
+        : list.filter(entry => entry.userId === req.user.id);
 
-      res.json(list);
+      res.json(visibleList);
 
     }
     catch (error) {
@@ -191,6 +196,13 @@ router.get(
         error
       );
 
+      if (error.statusCode === 503 || isQuotaExhaustedError(error)) {
+        return res.status(503).json({
+          unavailable: true,
+          code: error.code || 'SERVICE_UNAVAILABLE',
+          message: error.message || 'Waitlist service is temporarily unavailable.'
+        });
+      }
 
       res.status(500).json({
 
@@ -245,6 +257,13 @@ router.post(
 
         });
 
+      }
+
+      const normalizedUrgency = String(urgency || 'normal').trim().toLowerCase();
+      if (!VALID_URGENCIES.includes(normalizedUrgency)) {
+        return res.status(400).json({
+          message: `Invalid urgency level. Allowed values: ${VALID_URGENCIES.join(', ')}`
+        });
       }
 
 

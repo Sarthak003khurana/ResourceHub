@@ -13,58 +13,44 @@ const admin = require('firebase-admin');
 
 if (!admin.apps.length) {
   try {
-    let credential;
-
-    // --------------------------------------------
-    // PRODUCTION / DEPLOYMENT
-    // --------------------------------------------
-    // Render and other hosting platforms can store
-    // the Firebase service-account JSON in an
-    // environment variable.
-    //
-    // FIREBASE_SERVICE_ACCOUNT should contain the
-    // complete JSON service-account object.
-    // --------------------------------------------
-
-    if (process.env.FIREBASE_SERVICE_ACCOUNT) {
-      const serviceAccount =
-        JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
-
-      credential = admin.credential.cert(serviceAccount);
-    }
-
-    // --------------------------------------------
-    // LOCAL DEVELOPMENT
-    // --------------------------------------------
-    // If FIREBASE_SERVICE_ACCOUNT is not provided,
-    // use the local firebase-service-account.json.
-    // --------------------------------------------
-
-    else {
-      const path = require('path');
-
-      const serviceAccountPath = path.join(
-        __dirname,
-        '..',
-        'firebase-service-account.json'
+    if (process.env.FIRESTORE_EMULATOR_HOST) {
+      const emulatorProjectId = process.env.FIREBASE_PROJECT_ID || 'resourcehub-viva-local';
+      admin.initializeApp({
+        projectId: emulatorProjectId
+      });
+      console.log(
+        `⚡ Firebase Admin connected to LOCAL FIRESTORE EMULATOR (${process.env.FIRESTORE_EMULATOR_HOST}, project: ${emulatorProjectId})`
       );
+    } else {
+      let credential;
 
-      credential = admin.credential.cert(
-        require(serviceAccountPath)
+      if (process.env.FIREBASE_SERVICE_ACCOUNT) {
+        const serviceAccount =
+          JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
+
+        credential = admin.credential.cert(serviceAccount);
+      } else {
+        const path = require('path');
+
+        const serviceAccountPath = path.join(
+          __dirname,
+          '..',
+          'firebase-service-account.json'
+        );
+
+        credential = admin.credential.cert(
+          require(serviceAccountPath)
+        );
+      }
+
+      admin.initializeApp({
+        credential
+      });
+
+      console.log(
+        '✓ Firebase Admin initialized successfully'
       );
     }
-
-    // --------------------------------------------
-    // Initialize Firebase
-    // --------------------------------------------
-
-    admin.initializeApp({
-      credential
-    });
-
-    console.log(
-      '✓ Firebase Admin initialized successfully'
-    );
 
   } catch (error) {
     console.error(

@@ -5,8 +5,13 @@ server/data/db.json
 client/.env
 client/.env*.local
 firebase-service-account.json
+firebase-service-account*.json
+*firebase-adminsdk*.json
+migration-checkpoint*.json
+server/data/backups/
 firebase-debug.log
 client_vanilla_backup/
 client/dist/
 dist/
+coverage/
 VIVA_STUDY_GUIDE.md

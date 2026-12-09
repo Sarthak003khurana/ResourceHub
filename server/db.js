@@ -22,6 +22,8 @@
 const admin = require('firebase-admin');
 const { mongoose } = require('./mongodb');
 const Book = require('./models/Book');
+const { getRepositoryCollection, assertMongoCollectionReady } = require('./services/unifiedRepository');
+const { getActiveDb } = require('./services/databaseRouter');
 
 // Initialize Firebase Admin
 require('./firebase');
@@ -34,7 +36,7 @@ const firestore = admin.firestore();
 // ============================================
 
 function collectionRef(collection) {
-  return firestore.collection(collection);
+  return getRepositoryCollection(collection);
 }
 
 
@@ -49,6 +51,15 @@ const db = {
   // ------------------------------------------
 
   async get(collection) {
+    if (getActiveDb() === 'mongodb') {
+      assertMongoCollectionReady(collection);
+      const snapshot = await collectionRef(collection).get();
+      return snapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data()
+      }));
+    }
+
     if (collection === 'items' && mongoose.connection.readyState === 1) {
       const books = await Book.find().lean();
       const formattedBooks = books.map(b => {
