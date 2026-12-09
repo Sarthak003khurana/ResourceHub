@@ -23,7 +23,7 @@
     "firebase": "^12.17.1",
     "firebase-admin": "^13.5.0",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^9.11.4",
+    "mongoose": "^9.13.3",
     "multer": "^2.4.0",
     "nodemailer": "^9.0.5",
     "resend": "^6.22.1"
