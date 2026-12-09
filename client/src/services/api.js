@@ -44,7 +44,7 @@ apiClient.interceptors.response.use(
       error.response?.data?.error ||
       error.message ||
       'An unexpected error occurred';
-    
+
     // Create enriched error object
     const enhancedError = new Error(customMessage);
     enhancedError.status = error.response?.status;

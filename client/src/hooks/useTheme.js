@@ -3,7 +3,8 @@ import { Storage } from '../utils/storage.js';
 
 export function useTheme() {
   const [theme, setTheme] = useState(() => {
-    return Storage.get('theme', 'light');
+    const saved = Storage.get('theme', 'dark');
+    return saved === 'light' || saved === 'dark' ? saved : 'dark';
   });
 
   useEffect(() => {
