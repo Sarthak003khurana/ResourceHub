@@ -412,7 +412,7 @@ Full milestone breakdown: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## 12. Governance, Contributors & License
 
-**Institution:** Chitkara University &nbsp;|&nbsp; **Faculty Evaluator:** Dr. Ravinder Kumar
+**Institution:** Chitkara University &nbsp;|&nbsp; **Faculty Evaluator:** Mr. Ravinder Kumar
 
 | Contributor | Role & Verified Contributions |
 | :--- | :--- |
