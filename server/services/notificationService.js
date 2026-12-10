@@ -3,7 +3,6 @@
 // ============================================
 
 const crypto = require('crypto');
-const { firestore } = require('../firebase');
 const { getRepositoryCollection, assertMongoCollectionReady } = require('./unifiedRepository');
 
 const NOTIFICATIONS_COL = 'notifications';
@@ -139,7 +138,7 @@ async function updatePreferences(userId, patch = {}) {
       next[key] = Boolean(patch[key]);
     }
   }
-  await firestore.collection(PREFERENCES_COL).doc(userId).set(next, { merge: true });
+  await getRepositoryCollection(PREFERENCES_COL).doc(userId).set(next, { merge: true });
   return next;
 }
 
@@ -163,7 +162,7 @@ async function registerDevice(userId, { token, platform = 'web', label = 'Browse
     createdAt: nowIso,
     updatedAt: nowIso
   };
-  await firestore.collection(DEVICES_COL).doc(tokenHash).set(record, { merge: true });
+  await getRepositoryCollection(DEVICES_COL).doc(tokenHash).set(record, { merge: true });
 
   return {
     id: record.id,
@@ -176,7 +175,7 @@ async function registerDevice(userId, { token, platform = 'web', label = 'Browse
 }
 
 async function listUserDevices(userId) {
-  const snap = await firestore.collection(DEVICES_COL).where('userId', '==', userId).get();
+  const snap = await getRepositoryCollection(DEVICES_COL).where('userId', '==', userId).get();
   return snap.docs
     .map((d) => d.data())
     .filter((d) => d.active !== false)
@@ -191,7 +190,7 @@ async function listUserDevices(userId) {
 }
 
 async function revokeDevice(deviceId, userId) {
-  const ref = firestore.collection(DEVICES_COL).doc(deviceId);
+  const ref = getRepositoryCollection(DEVICES_COL).doc(deviceId);
   const doc = await ref.get();
   if (!doc.exists) {
     throw makeHttpError(404, 'Device registration not found.');
@@ -242,7 +241,7 @@ async function getUnreadCount(userId) {
 }
 
 async function markAsRead(notificationId, userId) {
-  const ref = firestore.collection(NOTIFICATIONS_COL).doc(notificationId);
+  const ref = getRepositoryCollection(NOTIFICATIONS_COL).doc(notificationId);
   const doc = await ref.get();
   if (!doc.exists) {
     throw makeHttpError(404, 'Notification not found.');
@@ -259,12 +258,12 @@ async function markAsRead(notificationId, userId) {
 }
 
 async function markAllAsRead(userId) {
-  const snap = await firestore.collection(NOTIFICATIONS_COL).where('userId', '==', userId).get();
+  const snap = await getRepositoryCollection(NOTIFICATIONS_COL).where('userId', '==', userId).get();
   const nowIso = new Date().toISOString();
   let updated = 0;
   for (const doc of snap.docs) {
     if (!doc.data().read) {
-      await firestore.collection(NOTIFICATIONS_COL).doc(doc.id).update({ read: true, readAt: nowIso });
+      await getRepositoryCollection(NOTIFICATIONS_COL).doc(doc.id).update({ read: true, readAt: nowIso });
       updated += 1;
     }
   }
@@ -272,7 +271,7 @@ async function markAllAsRead(userId) {
 }
 
 async function archiveNotification(notificationId, userId) {
-  const ref = firestore.collection(NOTIFICATIONS_COL).doc(notificationId);
+  const ref = getRepositoryCollection(NOTIFICATIONS_COL).doc(notificationId);
   const doc = await ref.get();
   if (!doc.exists) throw makeHttpError(404, 'Notification not found.');
   if (doc.data().userId !== userId) throw makeHttpError(403, 'Forbidden.');
@@ -287,7 +286,7 @@ async function recordCallResponse(notificationId, userId, responseStatus) {
     throw makeHttpError(400, `Invalid call response. Allowed: ${valid.join(', ')}`);
   }
 
-  const ref = firestore.collection(NOTIFICATIONS_COL).doc(notificationId);
+  const ref = getRepositoryCollection(NOTIFICATIONS_COL).doc(notificationId);
   const doc = await ref.get();
   if (!doc.exists) throw makeHttpError(404, 'Notification not found.');
   if (doc.data().userId !== userId) throw makeHttpError(403, 'Forbidden.');
@@ -305,12 +304,12 @@ async function recordCallResponse(notificationId, userId, responseStatus) {
 
 async function cancelObsoleteCallNotifications(bookingId) {
   if (!bookingId) return;
-  const snap = await firestore.collection(NOTIFICATIONS_COL).where('relatedBookingId', '==', bookingId).get();
+  const snap = await getRepositoryCollection(NOTIFICATIONS_COL).where('relatedBookingId', '==', bookingId).get();
   const nowIso = new Date().toISOString();
   for (const doc of snap.docs) {
     const d = doc.data();
     if (d.callRequired && d.callStatus === 'PENDING') {
-      await firestore.collection(NOTIFICATIONS_COL).doc(doc.id).update({
+      await getRepositoryCollection(NOTIFICATIONS_COL).doc(doc.id).update({
         callStatus: 'CANCELLED',
         callHandledAt: nowIso
       });

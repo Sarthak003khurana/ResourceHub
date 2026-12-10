@@ -5,7 +5,7 @@
 // ============================================
 
 const crypto = require('crypto');
-const { firestore } = require('../firebase');
+const { getRepositoryCollection, runUnifiedTransaction } = require('./unifiedRepository');
 const { mongoose } = require('../mongodb');
 const Book = require('../models/Book');
 const { calculateLateFee, calculateConditionFine } = require('../utils/fineCalculator');
@@ -29,13 +29,13 @@ async function lookupPatron(query) {
   if (!q) throw makeHttpError(400, 'Patron email, user ID, or RFID UID is required.');
 
   let userDoc = null;
-  const byId = await firestore.collection('users').doc(q).get();
+  const byId = await getRepositoryCollection('users').doc(q).get();
   if (byId.exists) {
     userDoc = { id: byId.id, ...byId.data() };
   }
 
   if (!userDoc) {
-    const byEmail = await firestore.collection('users').where('email', '==', q.toLowerCase()).get();
+    const byEmail = await getRepositoryCollection('users').where('email', '==', q.toLowerCase()).get();
     if (!byEmail.empty) {
       userDoc = { id: byEmail.docs[0].id, ...byEmail.docs[0].data() };
     }
@@ -43,18 +43,17 @@ async function lookupPatron(query) {
 
   if (!userDoc) {
     const rfidHash = crypto.createHash('sha256').update(q.toUpperCase()).digest('hex');
-    const rfidSnap = await firestore.collection('rfid_cards').where('uidHash', '==', rfidHash).get();
+    const rfidSnap = await getRepositoryCollection('rfid_cards').where('uidHash', '==', rfidHash).get();
     const activeCard = rfidSnap.docs.map((d) => d.data()).find((c) => c.status === 'ACTIVE');
     if (activeCard?.userId) {
-      const u = await firestore.collection('users').doc(activeCard.userId).get();
+      const u = await getRepositoryCollection('users').doc(activeCard.userId).get();
       if (u.exists) userDoc = { id: u.id, ...u.data() };
     }
   }
 
   if (!userDoc) throw makeHttpError(404, 'Patron not found.');
 
-  const activeLoansSnap = await firestore
-    .collection('reservations')
+  const activeLoansSnap = await getRepositoryCollection('reservations')
     .where('userId', '==', userDoc.id)
     .where('status', '==', 'active')
     .get();
@@ -79,7 +78,7 @@ async function lookupBookByCode(rawCode) {
   if (!code) throw makeHttpError(400, 'Barcode or ISBN is required.');
 
   // 1. Check unique physical copy barcode
-  const copyDoc = await firestore.collection(COPY_BARCODES_COL).doc(code).get();
+  const copyDoc = await getRepositoryCollection(COPY_BARCODES_COL).doc(code).get();
   if (copyDoc.exists) {
     const copy = { id: copyDoc.id, ...copyDoc.data() };
     if (mongoose.connection.readyState === 1) {
@@ -88,7 +87,7 @@ async function lookupBookByCode(rawCode) {
         return { matchType: 'COPY_BARCODE', copy, book: { id: mongoBook.id, ...mongoBook, type: 'book' } };
       }
     }
-    const itemDoc = await firestore.collection('items').doc(copy.itemId).get();
+    const itemDoc = await getRepositoryCollection('items').doc(copy.itemId).get();
     if (!itemDoc.exists) throw makeHttpError(404, 'Linked book record no longer exists.');
     return {
       matchType: 'COPY_BARCODE',
@@ -107,7 +106,7 @@ async function lookupBookByCode(rawCode) {
       return Boolean(cleanDigits && bIsbn && bIsbn === cleanDigits);
     });
     if (mBook) {
-      const copiesSnap = await firestore.collection(COPY_BARCODES_COL).where('itemId', '==', mBook.id).get();
+      const copiesSnap = await getRepositoryCollection(COPY_BARCODES_COL).where('itemId', '==', mBook.id).get();
       return {
         matchType: 'ISBN_EDITION',
         copy: null,
@@ -117,7 +116,7 @@ async function lookupBookByCode(rawCode) {
     }
   }
 
-  const itemsSnap = await firestore.collection('items').get();
+  const itemsSnap = await getRepositoryCollection('items').get();
   const matchedDoc = itemsSnap.docs.find((d) => {
     const data = d.data();
     if (data.type && data.type !== 'book') return false;
@@ -131,7 +130,7 @@ async function lookupBookByCode(rawCode) {
   }
 
   const book = { id: matchedDoc.id, ...matchedDoc.data() };
-  const copiesSnap = await firestore.collection(COPY_BARCODES_COL).where('itemId', '==', book.id).get();
+  const copiesSnap = await getRepositoryCollection(COPY_BARCODES_COL).where('itemId', '==', book.id).get();
   return {
     matchType: 'ISBN_EDITION',
     copy: null,
@@ -147,9 +146,10 @@ async function registerCopyBarcode({ itemId, barcode }, staffUser) {
   }
 
   const nowIso = new Date().toISOString();
-  return firestore.runTransaction(async (tx) => {
-    const itemRef = firestore.collection('items').doc(itemId);
-    const copyRef = firestore.collection(COPY_BARCODES_COL).doc(cleanCode);
+  return runUnifiedTransaction(async (tx) => {
+    const opts = { forceDb: tx._db, session: tx._session || null };
+    const itemRef = getRepositoryCollection('items', opts).doc(itemId);
+    const copyRef = getRepositoryCollection(COPY_BARCODES_COL, opts).doc(cleanCode);
     const [itemDoc, copyDoc] = await Promise.all([tx.get(itemRef), tx.get(copyRef)]);
 
     if (!itemDoc.exists) throw makeHttpError(404, 'Book not found.');
@@ -183,7 +183,7 @@ async function issueBook({ itemId, copyBarcode = null, patronId, dueDays = 14 },
   const dueIso = new Date(nowMs + Math.max(1, Number(dueDays || 14)) * 86400000).toISOString();
   const cleanCopy = copyBarcode ? normalizeCode(copyBarcode) : null;
 
-  const patronDoc = await firestore.collection('users').doc(patronId).get();
+  const patronDoc = await getRepositoryCollection('users').doc(patronId).get();
   if (!patronDoc.exists) throw makeHttpError(404, 'Patron not found.');
   const patron = { id: patronDoc.id, ...patronDoc.data() };
 
@@ -201,8 +201,9 @@ async function issueBook({ itemId, copyBarcode = null, patronId, dueDays = 14 },
     if (!decremented) throw makeHttpError(409, 'No copies available to issue.', 'OUT_OF_STOCK');
 
     try {
-      const issued = await firestore.runTransaction(async (tx) => {
-        const copyRef = cleanCopy ? firestore.collection(COPY_BARCODES_COL).doc(cleanCopy) : null;
+      const issued = await runUnifiedTransaction(async (tx) => {
+        const opts = { forceDb: tx._db, session: tx._session || null };
+        const copyRef = cleanCopy ? getRepositoryCollection(COPY_BARCODES_COL, opts).doc(cleanCopy) : null;
         const copyDoc = copyRef ? await tx.get(copyRef) : null;
         if (copyRef) {
           if (!copyDoc.exists) throw makeHttpError(404, `Physical copy barcode "${cleanCopy}" is not registered.`);
@@ -227,7 +228,7 @@ async function issueBook({ itemId, copyBarcode = null, patronId, dueDays = 14 },
           issuedByStaffId: staffUser.id,
           createdAt: nowIso
         };
-        tx.set(firestore.collection('reservations').doc(reservationId), reservation);
+        tx.set(getRepositoryCollection('reservations', { forceDb: tx._db, session: tx._session || null }).doc(reservationId), reservation);
         return { reservation, availableQuantity: decremented.availableQuantity };
       });
       await Book.updateOne(
@@ -249,9 +250,10 @@ async function issueBook({ itemId, copyBarcode = null, patronId, dueDays = 14 },
     }
   }
 
-  const issued = await firestore.runTransaction(async (tx) => {
-    const itemRef = firestore.collection('items').doc(itemId);
-    const copyRef = cleanCopy ? firestore.collection(COPY_BARCODES_COL).doc(cleanCopy) : null;
+  const issued = await runUnifiedTransaction(async (tx) => {
+    const opts = { forceDb: tx._db, session: tx._session || null };
+    const itemRef = getRepositoryCollection('items', opts).doc(itemId);
+    const copyRef = cleanCopy ? getRepositoryCollection(COPY_BARCODES_COL, opts).doc(cleanCopy) : null;
 
     const itemDoc = await tx.get(itemRef);
     const copyDoc = copyRef ? await tx.get(copyRef) : null;
@@ -278,7 +280,7 @@ async function issueBook({ itemId, copyBarcode = null, patronId, dueDays = 14 },
         updatedAt: nowIso
       });
     } else {
-      const copiesSnap = await tx.get(firestore.collection(COPY_BARCODES_COL).where('itemId', '==', itemId));
+      const copiesSnap = await tx.get(getRepositoryCollection(COPY_BARCODES_COL, { forceDb: tx._db, session: tx._session || null }).where('itemId', '==', itemId));
       const allCopies = copiesSnap.docs.map((d) => d.data());
       const loanedCopies = allCopies.filter((c) => c.status === 'LOANED').length;
       const totalQty = Math.max(1, Number(item.quantity ?? 1));
@@ -308,7 +310,7 @@ async function issueBook({ itemId, copyBarcode = null, patronId, dueDays = 14 },
       issuedByStaffId: staffUser.id,
       createdAt: nowIso
     };
-    tx.set(firestore.collection('reservations').doc(reservationId), reservation);
+    tx.set(getRepositoryCollection('reservations', { forceDb: tx._db, session: tx._session || null }).doc(reservationId), reservation);
     return { reservation, availableQuantity: nextAvail };
   });
 
@@ -327,7 +329,7 @@ async function issueBook({ itemId, copyBarcode = null, patronId, dueDays = 14 },
 async function notifyTopWaitlist(item) {
   if (!item?.id) return;
   try {
-    const snap = await firestore.collection('waitlist').where('itemId', '==', item.id).get();
+    const snap = await getRepositoryCollection('waitlist').where('itemId', '==', item.id).get();
     const top = snap.docs
       .map((d) => ({ id: d.id, ...d.data() }))
       .filter((w) => !w.status || w.status === 'waiting' || w.status === 'active')
@@ -355,7 +357,7 @@ async function returnBook({ reservationId = null, copyBarcode = null, code = nul
   const cleanCopy = copyBarcode ? normalizeCode(copyBarcode) : null;
 
   if (!targetResId && cleanCopy) {
-    const copyDoc = await firestore.collection(COPY_BARCODES_COL).doc(cleanCopy).get();
+    const copyDoc = await getRepositoryCollection(COPY_BARCODES_COL).doc(cleanCopy).get();
     if (copyDoc.exists && copyDoc.data().activeReservationId) {
       targetResId = copyDoc.data().activeReservationId;
     }
@@ -380,8 +382,9 @@ async function returnBook({ reservationId = null, copyBarcode = null, code = nul
     throw makeHttpError(404, 'No matching active book loan found for return.', 'ACTIVE_LOAN_NOT_FOUND');
   }
 
-  const outcome = await firestore.runTransaction(async (tx) => {
-    const resRef = firestore.collection('reservations').doc(targetResId);
+  const outcome = await runUnifiedTransaction(async (tx) => {
+    const opts = { forceDb: tx._db, session: tx._session || null };
+    const resRef = getRepositoryCollection('reservations', opts).doc(targetResId);
     const resDoc = await tx.get(resRef);
     if (!resDoc.exists) throw makeHttpError(404, 'Reservation not found.');
     const resData = { id: resDoc.id, ...resDoc.data() };
@@ -389,13 +392,13 @@ async function returnBook({ reservationId = null, copyBarcode = null, code = nul
       throw makeHttpError(409, `Loan is already "${resData.status}" and cannot be returned twice.`, 'ALREADY_RETURNED');
     }
 
-    const itemRef = firestore.collection('items').doc(resData.itemId);
+    const itemRef = getRepositoryCollection('items', opts).doc(resData.itemId);
     const itemDoc = await tx.get(itemRef);
     if (!itemDoc.exists) throw makeHttpError(404, 'Book record not found.');
     const item = { id: itemDoc.id, ...itemDoc.data() };
 
     const effectiveCopy = cleanCopy || resData.copyBarcode || null;
-    const copyRef = effectiveCopy ? firestore.collection(COPY_BARCODES_COL).doc(effectiveCopy) : null;
+    const copyRef = effectiveCopy ? getRepositoryCollection(COPY_BARCODES_COL, opts).doc(effectiveCopy) : null;
     const copyDoc = copyRef ? await tx.get(copyRef) : null;
 
     const lateFee = calculateLateFee({
@@ -449,7 +452,7 @@ async function returnBook({ reservationId = null, copyBarcode = null, code = nul
         status: 'unpaid',
         createdAt: nowIso
       };
-      tx.set(firestore.collection('fines').doc(fineId), fineRecord);
+      tx.set(getRepositoryCollection('fines', { forceDb: tx._db, session: tx._session || null }).doc(fineId), fineRecord);
     }
 
     return {
@@ -488,7 +491,7 @@ async function returnBook({ reservationId = null, copyBarcode = null, code = nul
 }
 
 async function listRecentCirculation(limit = 25) {
-  const snap = await firestore.collection('reservations').get();
+  const snap = await getRepositoryCollection('reservations').get();
   return snap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
     .filter((r) => !r.itemType || r.itemType === 'book')

@@ -4,7 +4,7 @@
 // equipment, waitlists, fines, and announcements.
 // ============================================
 
-const { firestore } = require('../firebase');
+const { getRepositoryCollection } = require('./unifiedRepository');
 
 const OUTBOX_COLLECTION = 'library_notification_events';
 const UNIFIED_OUTBOX_COLLECTION = 'notification_events';
@@ -76,7 +76,11 @@ async function enqueueOutboxEvent(
   const isLibraryEvent = String(eventType).startsWith('LIBRARY_');
   const colName = isLibraryEvent ? OUTBOX_COLLECTION : UNIFIED_OUTBOX_COLLECTION;
   const eventId = sanitizeDocId(`${eventType}__${deduplicationKey}`);
-  const ref = firestore.collection(colName).doc(eventId);
+  const col = getRepositoryCollection(colName, {
+    forceDb: transaction?._db,
+    session: transaction?._session || null
+  });
+  const ref = col.doc(eventId);
 
   const record = {
     id: eventId,

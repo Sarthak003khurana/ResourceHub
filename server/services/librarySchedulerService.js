@@ -65,7 +65,10 @@ async function scheduleJob(
 ) {
   const entityId = bookingId || waitlistId || libraryId;
   const id = buildJobId(jobType, entityId, revision);
-  const ref = getRepositoryCollection(JOBS_COLLECTION).doc(id);
+  const ref = getRepositoryCollection(JOBS_COLLECTION, {
+    forceDb: transaction?._db,
+    session: transaction?._session || null
+  }).doc(id);
   const nowIso = new Date(nowMs).toISOString();
 
   const jobDoc = {

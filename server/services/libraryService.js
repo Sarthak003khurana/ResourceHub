@@ -6,7 +6,7 @@
 
 const crypto = require('crypto');
 const { firestore } = require('../firebase');
-const { getRepositoryCollection } = require('./unifiedRepository');
+const { getRepositoryCollection, executeWithFailover, runUnifiedTransaction } = require('./unifiedRepository');
 const { scheduleBookingLifecycleJobs } = require('./librarySchedulerService');
 const { NOTIFICATION_EVENT_TYPES, enqueueOutboxEvent } = require('./notificationOutboxService');
 const { QR_TTL_SECONDS, createQrPassToken, createBarcodeCredential } = require('../utils/passToken');
@@ -407,12 +407,15 @@ function resolveAndValidateInterval(input, config, options = {}) {
 // FIRESTORE COLLECTION ACCESSORS
 // ============================================
 
-function collections() {
+function collections(tx = null) {
+  const opts = tx && tx._db
+    ? { forceDb: tx._db, session: tx._session || null }
+    : {};
   return {
-    config: getRepositoryCollection('library_config'),
-    bookings: getRepositoryCollection('library_bookings'),
-    slots: getRepositoryCollection('library_capacity_slots'),
-    logs: getRepositoryCollection('library_activity_logs')
+    config: getRepositoryCollection('library_config', opts),
+    bookings: getRepositoryCollection('library_bookings', opts),
+    slots: getRepositoryCollection('library_capacity_slots', opts),
+    logs: getRepositoryCollection('library_activity_logs', opts)
   };
 }
 
@@ -435,8 +438,20 @@ async function getLibraryConfig(libraryId = DEFAULT_LIBRARY_ID) {
       return cached.data;
     }
   }
-  const { config } = collections();
-  const doc = await config.doc(libraryId).get();
+  let doc;
+  try {
+    doc = await executeWithFailover(
+      () => getRepositoryCollection('library_config', { forceDb: 'firestore' }).doc(libraryId).get(),
+      () => getRepositoryCollection('library_config', { forceDb: 'mongodb' }).doc(libraryId).get()
+    );
+  } catch (err) {
+    if (err && err.statusCode) throw err;
+    const unavailable = new Error('Library configuration is temporarily unavailable. Please try again shortly.');
+    unavailable.statusCode = 503;
+    unavailable.code = 'DATABASE_UNAVAILABLE';
+    unavailable.unavailable = true;
+    throw unavailable;
+  }
   const resolved = doc.exists
     ? { ...DEFAULT_LIBRARY_CONFIG, ...doc.data(), id: doc.id }
     : { ...DEFAULT_LIBRARY_CONFIG, id: libraryId };
@@ -802,9 +817,9 @@ async function createLibraryBooking(payload, user, options = {}) {
   }
 
   const idempotencyKey = payload.idempotencyKey ? String(payload.idempotencyKey).trim() : null;
-  const { config: configCol, bookings: bookingsCol, slots: slotsCol, logs: logsCol } = collections();
 
-  const result = await firestore.runTransaction(async (transaction) => {
+  const result = await runUnifiedTransaction(async (transaction) => {
+    const { config: configCol, bookings: bookingsCol, slots: slotsCol, logs: logsCol } = collections(transaction);
     const configDoc = await transaction.get(configCol.doc(libraryId));
     const liveConfig = configDoc.exists
       ? { ...DEFAULT_LIBRARY_CONFIG, ...configDoc.data(), id: configDoc.id }
@@ -985,6 +1000,9 @@ async function createLibraryBooking(payload, user, options = {}) {
     });
 
     return { booking, idempotent: false };
+  }, {
+    allowNonTransactionalMock: Boolean(options.allowNonTransactionalMock),
+    mockSession: options.mockSession || null
   });
 
   if (!result.idempotent) {
@@ -1018,10 +1036,10 @@ async function createLibraryBooking(payload, user, options = {}) {
  * Atomically cancels a RESERVED library booking and restores reservedCount across its buckets.
  */
 async function cancelLibraryBooking(bookingId, actor, reason = '', options = {}) {
-  const { config: configCol, bookings: bookingsCol, slots: slotsCol, logs: logsCol } = collections();
   const isAdminOrManager = actor.role === 'admin' || actor.role === 'lab_manager';
 
-  const result = await firestore.runTransaction(async (transaction) => {
+  const result = await runUnifiedTransaction(async (transaction) => {
+    const { config: configCol, bookings: bookingsCol, slots: slotsCol, logs: logsCol } = collections(transaction);
     const bookingRef = bookingsCol.doc(bookingId);
     const bookingDoc = await transaction.get(bookingRef);
 

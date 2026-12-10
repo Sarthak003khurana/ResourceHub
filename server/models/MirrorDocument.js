@@ -48,5 +48,9 @@ const MirrorDocumentSchema = new mongoose.Schema(
 
 MirrorDocumentSchema.index({ collectionName: 1, docId: 1 }, { unique: true });
 MirrorDocumentSchema.index({ collectionName: 1, 'data.email': 1 });
+MirrorDocumentSchema.index({ collectionName: 1, 'data.userId': 1 });
+MirrorDocumentSchema.index({ collectionName: 1, 'data.status': 1 });
+MirrorDocumentSchema.index({ collectionName: 1, 'data.libraryId': 1 });
+MirrorDocumentSchema.index({ collectionName: 1, 'data.idempotencyKey': 1 });
 
 module.exports = mongoose.models.MirrorDocument || mongoose.model('MirrorDocument', MirrorDocumentSchema);

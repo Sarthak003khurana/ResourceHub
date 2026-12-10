@@ -6,7 +6,7 @@
 
 const crypto = require('crypto');
 const { firestore } = require('../firebase');
-const { getRepositoryCollection } = require('./unifiedRepository');
+const { getRepositoryCollection, runUnifiedTransaction } = require('./unifiedRepository');
 const {
   DEFAULT_LIBRARY_ID,
   BUCKET_MS,
@@ -38,16 +38,19 @@ function makeHttpError(statusCode, message, code = null) {
   return err;
 }
 
-function cols() {
+function cols(tx = null) {
+  const opts = tx && tx._db
+    ? { forceDb: tx._db, session: tx._session || null }
+    : {};
   return {
-    config: getRepositoryCollection('library_config'),
-    bookings: getRepositoryCollection('library_bookings'),
-    slots: getRepositoryCollection('library_capacity_slots'),
-    occupancy: getRepositoryCollection(OCCUPANCY_COLLECTION),
-    attendance: getRepositoryCollection(ATTENDANCE_COLLECTION),
-    accessLogs: getRepositoryCollection(ACCESS_LOGS_COLLECTION),
-    activityLogs: getRepositoryCollection('library_activity_logs'),
-    users: getRepositoryCollection('users')
+    config: getRepositoryCollection('library_config', opts),
+    bookings: getRepositoryCollection('library_bookings', opts),
+    slots: getRepositoryCollection('library_capacity_slots', opts),
+    occupancy: getRepositoryCollection(OCCUPANCY_COLLECTION, opts),
+    attendance: getRepositoryCollection(ATTENDANCE_COLLECTION, opts),
+    accessLogs: getRepositoryCollection(ACCESS_LOGS_COLLECTION, opts),
+    activityLogs: getRepositoryCollection('library_activity_logs', opts),
+    users: getRepositoryCollection('users', opts)
   };
 }
 
@@ -328,7 +331,8 @@ async function checkInBooking(input, operator, options = {}) {
   }
 
   try {
-    const result = await firestore.runTransaction(async (transaction) => {
+    const result = await runUnifiedTransaction(async (transaction) => {
+      const { bookings, slots, occupancy, attendance, accessLogs, activityLogs, config: configCol, users } = cols(transaction);
       const bookingRef = bookings.doc(resolved.bookingId);
       const bookingDoc = await transaction.get(bookingRef);
 
@@ -643,7 +647,8 @@ async function checkOutBooking(input, operator, options = {}) {
   }
 
   try {
-    const result = await firestore.runTransaction(async (transaction) => {
+    const result = await runUnifiedTransaction(async (transaction) => {
+      const { bookings, slots, occupancy, attendance, accessLogs, activityLogs, config: configCol, users } = cols(transaction);
       const bookingRef = bookings.doc(resolved.bookingId);
       const bookingDoc = await transaction.get(bookingRef);
 
@@ -889,13 +894,14 @@ async function cleanupExpiredReservedBookings(libraryId = DEFAULT_LIBRARY_ID, no
   for (const doc of snap.docs) {
     const b = doc.data();
     if (nowMs > b.startMs + graceMs) {
-      await firestore.runTransaction(async (transaction) => {
-        const bRef = bookings.doc(doc.id);
+      await runUnifiedTransaction(async (transaction) => {
+        const { bookings: txBookings, slots: txSlots } = cols(transaction);
+        const bRef = txBookings.doc(doc.id);
         const fresh = await transaction.get(bRef);
         if (!fresh.exists || fresh.data().status !== LIBRARY_BOOKING_STATUSES.RESERVED) return;
 
         const bucketStarts = computeBucketStarts(b.startMs, b.endMs);
-        const slotRefs = bucketStarts.map((bMs) => slots.doc(getSlotDocId(libraryId, bMs)));
+        const slotRefs = bucketStarts.map((bMs) => txSlots.doc(getSlotDocId(libraryId, bMs)));
         const slotDocs = await Promise.all(slotRefs.map((r) => transaction.get(r)));
         const nowIso = new Date(nowMs).toISOString();
 

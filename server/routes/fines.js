@@ -9,7 +9,7 @@ const express = require('express');
 const admin = require('firebase-admin');
 
 const db = require('../db');
-const firestore = admin.firestore();
+const { getRepositoryCollection, runUnifiedTransaction } = require('../services/unifiedRepository');
 
 const { requireAuth } = require('../middleware/auth');
 const { allowRoles } = require('../middleware/rbac');
@@ -133,10 +133,10 @@ router.post(
 
     try {
 
-      const fineRef = firestore.collection('fines').doc(req.params.id);
       const isAdminRole = ADMIN_ROLES.includes(req.user.role);
 
-      const updated = await firestore.runTransaction(async (transaction) => {
+      const updated = await runUnifiedTransaction(async (transaction) => {
+        const fineRef = getRepositoryCollection('fines', { forceDb: transaction._db, session: transaction._session || null }).doc(req.params.id);
         const fineDoc = await transaction.get(fineRef);
         if (!fineDoc.exists) {
           const err = new Error('Fine not found');

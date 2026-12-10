@@ -5,7 +5,7 @@
 // and exposes 5-state AI availability without consuming quota.
 // ============================================
 
-const { firestore } = require('../../firebase');
+const { getRepositoryCollection } = require('../unifiedRepository');
 
 const QUOTA_COL = 'ai_quota_state';
 const USER_WINDOW_MS = 10 * 60 * 1000;
@@ -122,7 +122,7 @@ function consumeProviderCallBudget(nowMs = Date.now()) {
   metrics.providerCallCount += 1;
 
   try {
-    firestore.collection(QUOTA_COL).doc(`daily_${day}`).set(
+    getRepositoryCollection(QUOTA_COL).doc(`daily_${day}`).set(
       { day, providerCalls: projectDayProviderCalls, updatedAt: new Date(nowMs).toISOString() },
       { merge: true }
     ).catch(() => {});
@@ -134,7 +134,7 @@ function consumeProviderCallBudget(nowMs = Date.now()) {
 async function hydrateDailyQuota(nowMs = Date.now()) {
   const day = currentDayKey(nowMs);
   try {
-    const doc = await firestore.collection(QUOTA_COL).doc(`daily_${day}`).get();
+    const doc = await getRepositoryCollection(QUOTA_COL).doc(`daily_${day}`).get();
     if (doc.exists) {
       const persisted = Number(doc.data().providerCalls || 0);
       if (projectDayKey !== day) {

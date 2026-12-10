@@ -5,7 +5,7 @@
 // ============================================
 
 const crypto = require('crypto');
-const { firestore } = require('../firebase');
+const { getRepositoryCollection, runUnifiedTransaction } = require('./unifiedRepository');
 const { JWT_SECRET } = require('../middleware/auth');
 const { sha256Hex } = require('../utils/passToken');
 
@@ -64,7 +64,7 @@ async function registerRfidCard({ cardUid, userId, label = 'Student ID Card', re
     throw makeHttpError(400, 'userId is required to link an RFID card.');
   }
 
-  const usersSnap = await firestore.collection('users').doc(userId).get();
+  const usersSnap = await getRepositoryCollection('users').doc(userId).get();
   if (!usersSnap.exists) {
     throw makeHttpError(404, 'Target student/user account not found.');
   }
@@ -72,9 +72,9 @@ async function registerRfidCard({ cardUid, userId, label = 'Student ID Card', re
 
   const cardHash = hmacRfidUid(normalized);
   const legacyHash = sha256Hex(normalized);
-  const cardsCol = firestore.collection(RFID_COLLECTION);
 
-  const result = await firestore.runTransaction(async (transaction) => {
+  const result = await runUnifiedTransaction(async (transaction) => {
+    const cardsCol = getRepositoryCollection(RFID_COLLECTION, { forceDb: transaction._db, session: transaction._session || null });
     const cardRef = cardsCol.doc(cardHash);
     const legacyRef = cardsCol.doc(legacyHash);
     const [existingDoc, legacyDoc] = await Promise.all([
@@ -115,7 +115,7 @@ async function registerRfidCard({ cardUid, userId, label = 'Student ID Card', re
 }
 
 async function revokeRfidCard(cardIdOrUid, adminUser) {
-  const cardsCol = firestore.collection(RFID_COLLECTION);
+  const cardsCol = getRepositoryCollection(RFID_COLLECTION);
   const normalized = normalizeRfidUid(cardIdOrUid);
   const byHashId = String(cardIdOrUid || '').trim();
 
@@ -152,7 +152,7 @@ async function revokeRfidCard(cardIdOrUid, adminUser) {
 }
 
 async function listRfidCards() {
-  const snap = await firestore.collection(RFID_COLLECTION).get();
+  const snap = await getRepositoryCollection(RFID_COLLECTION).get();
   return snap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
     .sort((a, b) => new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime());
@@ -164,10 +164,10 @@ async function lookupActiveRfidUser(rawUid) {
     throw makeHttpError(400, 'Invalid RFID scan format.', 'INVALID_RFID');
   }
   const cardHash = hmacRfidUid(normalized);
-  let doc = await firestore.collection(RFID_COLLECTION).doc(cardHash).get();
+  let doc = await getRepositoryCollection(RFID_COLLECTION).doc(cardHash).get();
   if (!doc.exists) {
     // Backward-compatible lookup for cards registered with unkeyed SHA-256
-    doc = await firestore.collection(RFID_COLLECTION).doc(sha256Hex(normalized)).get();
+    doc = await getRepositoryCollection(RFID_COLLECTION).doc(sha256Hex(normalized)).get();
   }
   if (!doc.exists) {
     throw makeHttpError(404, 'Unregistered RFID card.', 'UNREGISTERED_RFID');

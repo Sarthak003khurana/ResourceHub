@@ -19,12 +19,16 @@ const {
 } = require('./libraryService');
 const { emitSseToAll, emitSseToUser, getConnectedSseClientCount } = require('./notificationService');
 const { isQuotaExhaustedError, tripQuotaCircuit, isQuotaCircuitOpen } = require('../utils/firestoreQuota');
+const { getRepositoryCollection, executeWithFailover } = require('./unifiedRepository');
+const { getActiveDb } = require('./databaseRouter');
 
 const REALTIME_EVENTS_COL = 'library_realtime_events';
 const INSTANCE_ID = `inst_${process.pid}_${crypto.randomBytes(3).toString('hex')}`;
 const LIVE_CACHE_TTL_MS = 10000;
+const TIMELINE_CACHE_TTL_MS = 10000;
 
 const liveCache = new Map();
+const timelineCache = new Map();
 let tailerTimer = null;
 let lastTailedMs = Date.now();
 
@@ -38,6 +42,11 @@ function getUtilizationBand(occupancyPct, remainingBookableCapacity) {
 
 function invalidateOccupancyCache(libraryId = DEFAULT_LIBRARY_ID) {
   liveCache.delete(libraryId);
+  for (const key of timelineCache.keys()) {
+    if (key.startsWith(`${libraryId}:`)) {
+      timelineCache.delete(key);
+    }
+  }
 }
 
 /**
@@ -70,12 +79,35 @@ async function getLiveOccupancySnapshot(libraryId = DEFAULT_LIBRARY_ID, options 
   const currentSlotId = getSlotDocId(libraryId, currentBucketMs);
   const todayStr = getKolkataParts(new Date(nowMs)).date;
 
-  const [occDoc, slotDoc, bookingsSnap, waitlistSnap] = await Promise.all([
-    firestore.collection('library_occupancy').doc(libraryId).get(),
-    firestore.collection('library_capacity_slots').doc(currentSlotId).get(),
-    firestore.collection('library_bookings').where('libraryId', '==', libraryId).get(),
-    firestore.collection('library_waitlist').where('libraryId', '==', libraryId).get()
-  ]);
+  const fetchLiveDocs = async (forceDb) => {
+    const occCol = getRepositoryCollection('library_occupancy', { forceDb });
+    const slotsCol = getRepositoryCollection('library_capacity_slots', { forceDb });
+    const bookingsCol = getRepositoryCollection('library_bookings', { forceDb });
+    const waitlistCol = getRepositoryCollection('library_waitlist', { forceDb });
+    return Promise.all([
+      occCol.doc(libraryId).get(),
+      slotsCol.doc(currentSlotId).get(),
+      bookingsCol.where('status', 'in', ['RESERVED', 'CONFIRMED', 'CHECKED_IN', 'OVERSTAY']).limit(500).get(),
+      waitlistCol.where('status', '==', 'OFFERED').limit(200).get()
+    ]);
+  };
+
+  let occDoc;
+  let slotDoc;
+  let bookingsSnap;
+  let waitlistSnap;
+  try {
+    [occDoc, slotDoc, bookingsSnap, waitlistSnap] = await executeWithFailover(
+      () => fetchLiveDocs('firestore'),
+      () => fetchLiveDocs('mongodb')
+    );
+  } catch (err) {
+    const unavailable = new Error('Live occupancy is temporarily unavailable. Please try again shortly.');
+    unavailable.statusCode = 503;
+    unavailable.code = 'DATABASE_UNAVAILABLE';
+    unavailable.unavailable = true;
+    throw unavailable;
+  }
 
   const occData = occDoc.exists ? occDoc.data() : {};
   const slotData = slotDoc.exists ? slotDoc.data() : {};
@@ -88,6 +120,7 @@ async function getLiveOccupancySnapshot(libraryId = DEFAULT_LIBRARY_ID, options 
 
   for (const d of bookingsSnap.docs) {
     const b = d.data();
+    if (b.libraryId && b.libraryId !== libraryId) continue;
     const startMs = b.startMs || (b.startTime ? new Date(b.startTime).getTime() : 0);
     const endMs = b.endMs || (b.endTime ? new Date(b.endTime).getTime() : 0);
 
@@ -110,6 +143,7 @@ async function getLiveOccupancySnapshot(libraryId = DEFAULT_LIBRARY_ID, options 
   let activeWaitlistHolds = 0;
   for (const wDoc of waitlistSnap.docs) {
     const w = wDoc.data();
+    if (w.libraryId && w.libraryId !== libraryId) continue;
     if (w.status === 'OFFERED' && w.holdAllocated === true) {
       const wStart = w.startMs || (w.startTime ? new Date(w.startTime).getTime() : 0);
       const wEnd = w.endMs || (w.endTime ? new Date(w.endTime).getTime() : 0);
@@ -174,6 +208,15 @@ async function getLiveOccupancySnapshot(libraryId = DEFAULT_LIBRARY_ID, options 
 async function getAvailabilityTimeline(dateStr, libraryId = DEFAULT_LIBRARY_ID, options = {}) {
   const nowMs = options.nowMs || Date.now();
   const targetDate = dateStr || getKolkataParts(new Date(nowMs)).date;
+  const cacheKey = `${libraryId}:${targetDate}`;
+
+  if (!options.forceRefresh && !options.nowMs) {
+    const cached = timelineCache.get(cacheKey);
+    if (cached && nowMs - cached.cachedAtMs <= TIMELINE_CACHE_TTL_MS) {
+      return cached.data;
+    }
+  }
+
   const config = await getLibraryConfig(libraryId);
   const totalCapacity = Number(config.totalCapacity || DEFAULT_LIBRARY_CONFIG.totalCapacity);
 
@@ -191,9 +234,25 @@ async function getAvailabilityTimeline(dateStr, libraryId = DEFAULT_LIBRARY_ID, 
     meta.push({ bMs, label: `${hh}:${mm}` });
   }
 
-  const slotDocs = await Promise.all(
-    slotIds.map((s) => firestore.collection('library_capacity_slots').doc(s.docId).get())
-  );
+  let slotDocs;
+  try {
+    slotDocs = await executeWithFailover(
+      () => {
+        const slotsCol = getRepositoryCollection('library_capacity_slots', { forceDb: 'firestore' });
+        return Promise.all(slotIds.map((s) => slotsCol.doc(s.docId).get()));
+      },
+      () => {
+        const slotsCol = getRepositoryCollection('library_capacity_slots', { forceDb: 'mongodb' });
+        return Promise.all(slotIds.map((s) => slotsCol.doc(s.docId).get()));
+      }
+    );
+  } catch (err) {
+    const unavailable = new Error('Availability timeline is temporarily unavailable. Please try again shortly.');
+    unavailable.statusCode = 503;
+    unavailable.code = 'DATABASE_UNAVAILABLE';
+    unavailable.unavailable = true;
+    throw unavailable;
+  }
 
   const slots = meta.map((mItem, idx) => {
     const d = slotDocs[idx].exists ? slotDocs[idx].data() : {};
@@ -216,7 +275,7 @@ async function getAvailabilityTimeline(dateStr, libraryId = DEFAULT_LIBRARY_ID, 
     };
   });
 
-  return {
+  const timelinePayload = {
     libraryId,
     date: targetDate,
     isOpen: config.isOpen !== false,
@@ -224,6 +283,10 @@ async function getAvailabilityTimeline(dateStr, libraryId = DEFAULT_LIBRARY_ID, 
     slots,
     serverTimestamp: new Date(nowMs).toISOString()
   };
+  if (!options.nowMs) {
+    timelineCache.set(cacheKey, { cachedAtMs: nowMs, data: timelinePayload });
+  }
+  return timelinePayload;
 }
 
 /**
@@ -254,7 +317,10 @@ async function publishLibraryRealtimeEvent({
   };
 
   try {
-    await firestore.collection(REALTIME_EVENTS_COL).doc(eventId).set(eventDoc);
+    await executeWithFailover(
+      () => getRepositoryCollection(REALTIME_EVENTS_COL, { forceDb: 'firestore' }).doc(eventId).set(eventDoc),
+      () => getRepositoryCollection(REALTIME_EVENTS_COL, { forceDb: 'mongodb' }).doc(eventId).set(eventDoc)
+    );
   } catch {
     // Non-fatal in mocked or offline contexts
   }
@@ -269,11 +335,10 @@ async function publishLibraryRealtimeEvent({
 }
 
 async function getRealtimeBackfill(sinceMs = 0, userRole = 'student') {
-  const snap = await firestore
-    .collection(REALTIME_EVENTS_COL)
-    .orderBy('createdAtMs', 'desc')
-    .limit(40)
-    .get();
+  const snap = await executeWithFailover(
+    () => getRepositoryCollection(REALTIME_EVENTS_COL, { forceDb: 'firestore' }).orderBy('createdAtMs', 'desc').limit(40).get(),
+    () => getRepositoryCollection(REALTIME_EVENTS_COL, { forceDb: 'mongodb' }).orderBy('createdAtMs', 'desc').limit(40).get()
+  );
   const isStaff = userRole === 'admin' || userRole === 'lab_manager';
   return snap.docs
     .map((d) => d.data())
@@ -285,7 +350,7 @@ function startRealtimeSyncTailer({ intervalMs = 15000 } = {}) {
   if (tailerTimer) return;
   lastTailedMs = Date.now();
   tailerTimer = setInterval(async () => {
-    if (isQuotaCircuitOpen() || getConnectedSseClientCount() === 0) {
+    if (getActiveDb() === 'mongodb' || isQuotaCircuitOpen() || getConnectedSseClientCount() === 0) {
       return;
     }
     try {

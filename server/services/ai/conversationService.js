@@ -4,7 +4,7 @@
 // ============================================
 
 const crypto = require('crypto');
-const { firestore } = require('../../firebase');
+const { getRepositoryCollection } = require('../unifiedRepository');
 
 const CONVERSATIONS_COL = 'assistant_conversations';
 const MESSAGES_COL = 'assistant_messages';
@@ -27,12 +27,12 @@ async function createConversation(user, { title = 'New Conversation' } = {}) {
     createdAt: nowIso,
     updatedAt: nowIso
   };
-  await firestore.collection(CONVERSATIONS_COL).doc(id).set(doc);
+  await getRepositoryCollection(CONVERSATIONS_COL).doc(id).set(doc);
   return doc;
 }
 
 async function listUserConversations(userId, limit = 25) {
-  const snap = await firestore.collection(CONVERSATIONS_COL).where('userId', '==', userId).get();
+  const snap = await getRepositoryCollection(CONVERSATIONS_COL).where('userId', '==', userId).get();
   return snap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
     .sort((a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime())
@@ -40,13 +40,13 @@ async function listUserConversations(userId, limit = 25) {
 }
 
 async function getConversationWithMessages(conversationId, userId, messageLimit = 40) {
-  const convRef = firestore.collection(CONVERSATIONS_COL).doc(conversationId);
+  const convRef = getRepositoryCollection(CONVERSATIONS_COL).doc(conversationId);
   const convDoc = await convRef.get();
   if (!convDoc.exists) throw makeHttpError(404, 'Conversation not found.');
   const conv = { id: convDoc.id, ...convDoc.data() };
   if (conv.userId !== userId) throw makeHttpError(403, 'You do not have access to this conversation.');
 
-  const msgSnap = await firestore.collection(MESSAGES_COL).where('conversationId', '==', conversationId).get();
+  const msgSnap = await getRepositoryCollection(MESSAGES_COL).where('conversationId', '==', conversationId).get();
   const messages = msgSnap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
     .sort((a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime())
@@ -60,17 +60,17 @@ async function renameConversation(conversationId, userId, title) {
   if (!cleanTitle) throw makeHttpError(400, 'Conversation title is required.');
   const { conversation } = await getConversationWithMessages(conversationId, userId, 1);
   const patch = { title: cleanTitle, updatedAt: new Date().toISOString() };
-  await firestore.collection(CONVERSATIONS_COL).doc(conversationId).update(patch);
+  await getRepositoryCollection(CONVERSATIONS_COL).doc(conversationId).update(patch);
   return { ...conversation, ...patch };
 }
 
 async function deleteConversation(conversationId, userId) {
   await getConversationWithMessages(conversationId, userId, 1);
-  const msgSnap = await firestore.collection(MESSAGES_COL).where('conversationId', '==', conversationId).get();
+  const msgSnap = await getRepositoryCollection(MESSAGES_COL).where('conversationId', '==', conversationId).get();
   for (const d of msgSnap.docs) {
-    await firestore.collection(MESSAGES_COL).doc(d.id).delete();
+    await getRepositoryCollection(MESSAGES_COL).doc(d.id).delete();
   }
-  await firestore.collection(CONVERSATIONS_COL).doc(conversationId).delete();
+  await getRepositoryCollection(CONVERSATIONS_COL).doc(conversationId).delete();
   return { deleted: true, id: conversationId };
 }
 
@@ -111,9 +111,9 @@ async function appendMessage({
     error,
     createdAt: nowIso
   };
-  await firestore.collection(MESSAGES_COL).doc(id).set(msg);
+  await getRepositoryCollection(MESSAGES_COL).doc(id).set(msg);
 
-  const convRef = firestore.collection(CONVERSATIONS_COL).doc(conversationId);
+  const convRef = getRepositoryCollection(CONVERSATIONS_COL).doc(conversationId);
   const convDoc = await convRef.get();
   if (convDoc.exists) {
     const prev = convDoc.data();

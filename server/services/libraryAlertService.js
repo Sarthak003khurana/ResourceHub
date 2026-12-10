@@ -5,7 +5,7 @@
 // ============================================
 
 const crypto = require('crypto');
-const { firestore } = require('../firebase');
+const { getRepositoryCollection } = require('./unifiedRepository');
 const { escapeCsvField } = require('../utils/csvHelper');
 const { DEFAULT_LIBRARY_ID, getKolkataParts } = require('./libraryService');
 const { getLiveOccupancySnapshot, publishLibraryRealtimeEvent } = require('./libraryRealtimeService');
@@ -37,7 +37,7 @@ async function upsertOperationalAlert({
   cooldownMs = 15 * 60000,
   nowMs = Date.now()
 }) {
-  const existingSnap = await firestore.collection(ALERTS_COL).where('alertType', '==', alertType).get();
+  const existingSnap = await getRepositoryCollection(ALERTS_COL).where('alertType', '==', alertType).get();
   const recent = existingSnap.docs
     .map((d) => d.data())
     .find((a) => a.libraryId === libraryId && (a.status === 'OPEN' || nowMs - (a.createdAtMs || 0) < cooldownMs));
@@ -65,7 +65,7 @@ async function upsertOperationalAlert({
     updatedAt: nowIso
   };
 
-  await firestore.collection(ALERTS_COL).doc(id).set(record);
+  await getRepositoryCollection(ALERTS_COL).doc(id).set(record);
   publishLibraryRealtimeEvent({
     type: 'library_alert_updated',
     libraryId,
@@ -145,7 +145,7 @@ async function evaluateOperationalAlerts(libraryId = DEFAULT_LIBRARY_ID, options
 }
 
 async function listOperationalAlerts({ status = null, limit = 50 } = {}) {
-  const snap = await firestore.collection(ALERTS_COL).get();
+  const snap = await getRepositoryCollection(ALERTS_COL).get();
   let items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   if (status) {
     items = items.filter((a) => a.status === status);
@@ -155,7 +155,7 @@ async function listOperationalAlerts({ status = null, limit = 50 } = {}) {
 }
 
 async function resolveOperationalAlert(alertId, staffUser, note = '') {
-  const ref = firestore.collection(ALERTS_COL).doc(alertId);
+  const ref = getRepositoryCollection(ALERTS_COL).doc(alertId);
   const doc = await ref.get();
   if (!doc.exists) {
     throw makeHttpError(404, 'Operational alert not found.');
@@ -170,7 +170,7 @@ async function resolveOperationalAlert(alertId, staffUser, note = '') {
   };
   await ref.update(patch);
 
-  await firestore.collection('library_activity_logs').doc(crypto.randomUUID()).set({
+  await getRepositoryCollection('library_activity_logs').doc(crypto.randomUUID()).set({
     id: crypto.randomUUID(),
     libraryId: doc.data().libraryId || DEFAULT_LIBRARY_ID,
     bookingId: null,
@@ -243,7 +243,7 @@ async function generateCsvReport({
   }
 
   if (type === 'attendance') {
-    const snap = await firestore.collection('library_attendance').where('libraryId', '==', libraryId).get();
+    const snap = await getRepositoryCollection('library_attendance').where('libraryId', '==', libraryId).get();
     const rows = snap.docs
       .map((d) => d.data())
       .filter((a) => {
@@ -268,7 +268,7 @@ async function generateCsvReport({
   }
 
   if (type === 'bookings' || type === 'no-shows' || type === 'overstays') {
-    const snap = await firestore.collection('library_bookings').where('libraryId', '==', libraryId).get();
+    const snap = await getRepositoryCollection('library_bookings').where('libraryId', '==', libraryId).get();
     const filtered = snap.docs
       .map((d) => ({ id: d.id, ...d.data() }))
       .filter((b) => {
@@ -296,7 +296,7 @@ async function generateCsvReport({
   }
 
   if (type === 'waitlist') {
-    const snap = await firestore.collection('library_waitlist').where('libraryId', '==', libraryId).get();
+    const snap = await getRepositoryCollection('library_waitlist').where('libraryId', '==', libraryId).get();
     const rows = snap.docs
       .map((d) => ({ id: d.id, ...d.data() }))
       .filter((w) => {

@@ -8,7 +8,7 @@ const express = require('express');
 const crypto = require('crypto');
 const { requireAuth } = require('../middleware/auth');
 const { allowRoles } = require('../middleware/rbac');
-const { firestore } = require('../firebase');
+const { getRepositoryCollection } = require('../services/unifiedRepository');
 const {
   NOTIFICATIONS_COL,
   subscribeSse,
@@ -333,7 +333,7 @@ router.post('/admin/demo-call', requireAuth, allowRoles(...STAFF_ROLES), async (
       createdAt: nowIso,
       updatedAt: nowIso
     };
-    await firestore.collection(NOTIFICATIONS_COL).doc(notifId).set(doc);
+    await getRepositoryCollection(NOTIFICATIONS_COL).doc(notifId).set(doc);
     emitSseToUser(targetUserId, 'notification', { notification: doc });
     emitSseToUser(targetUserId, 'simulated_call', { notification: doc });
     res.status(201).json({ notification: doc });

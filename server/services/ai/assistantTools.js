@@ -4,7 +4,7 @@
 // timeouts, bounded outputs, and emits structured UI cards.
 // ============================================
 
-const { firestore } = require('../../firebase');
+const { getRepositoryCollection } = require('../unifiedRepository');
 const {
   getLibraryConfig,
   getEffectiveBookingPolicy,
@@ -68,7 +68,7 @@ async function executeAssistantTool(name, args = {}, context = {}) {
       case 'get_book_details':
       case 'get_book_availability': {
         if (args.bookId) {
-          const doc = await firestore.collection('items').doc(String(args.bookId)).get();
+          const doc = await getRepositoryCollection('items').doc(String(args.bookId)).get();
           if (!doc.exists) return { found: false, message: 'Book not found in ResourceHub catalog.' };
           const book = projectBook({ id: doc.id, ...doc.data() });
           cards.push({ type: 'book', data: book });
@@ -131,7 +131,7 @@ async function executeAssistantTool(name, args = {}, context = {}) {
       }
 
       case 'get_my_attendance_summary': {
-        const snap = await firestore.collection('library_attendance').where('userId', '==', user.id).get();
+        const snap = await getRepositoryCollection('library_attendance').where('userId', '==', user.id).get();
         const records = snap.docs.map((d) => d.data());
         const totalMinutes = records.reduce((sum, r) => sum + Number(r.actualDurationMinutes || 0), 0);
         return {
@@ -143,7 +143,7 @@ async function executeAssistantTool(name, args = {}, context = {}) {
 
       case 'get_my_borrowed_books':
       case 'get_my_due_dates': {
-        const snap = await firestore.collection('reservations').where('userId', '==', user.id).get();
+        const snap = await getRepositoryCollection('reservations').where('userId', '==', user.id).get();
         const loans = snap.docs
           .map((d) => ({ id: d.id, ...d.data() }))
           .filter((r) => !r.itemType || r.itemType === 'book')
@@ -156,7 +156,7 @@ async function executeAssistantTool(name, args = {}, context = {}) {
 
       case 'get_equipment_availability': {
         const q = String(args.query || '').trim().toLowerCase();
-        const snap = await firestore.collection('items').get();
+        const snap = await getRepositoryCollection('items').get();
         const items = snap.docs
           .map((d) => ({ id: d.id, ...d.data() }))
           .filter((i) => i.type === 'equipment')
@@ -175,7 +175,7 @@ async function executeAssistantTool(name, args = {}, context = {}) {
       }
 
       case 'get_my_equipment_bookings': {
-        const snap = await firestore.collection('reservations').where('userId', '==', user.id).get();
+        const snap = await getRepositoryCollection('reservations').where('userId', '==', user.id).get();
         const bookings = snap.docs
           .map((d) => ({ id: d.id, ...d.data() }))
           .filter((r) => r.itemType === 'equipment')
@@ -184,7 +184,7 @@ async function executeAssistantTool(name, args = {}, context = {}) {
       }
 
       case 'get_my_fines': {
-        const snap = await firestore.collection('fines').where('userId', '==', user.id).get();
+        const snap = await getRepositoryCollection('fines').where('userId', '==', user.id).get();
         const fines = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
         const unpaid = fines.filter((f) => f.paid !== true && f.status !== 'paid');
         const totalUnpaid = unpaid.reduce((s, f) => s + Number(f.amount || 0), 0);
@@ -194,7 +194,7 @@ async function executeAssistantTool(name, args = {}, context = {}) {
       case 'get_my_waitlist': {
         const [libWl, resSnap] = await Promise.all([
           getStudentWaitlist(user.id).catch(() => []),
-          firestore.collection('waitlist').where('userId', '==', user.id).get()
+          getRepositoryCollection('waitlist').where('userId', '==', user.id).get()
         ]);
         const resourceWaitlist = resSnap.docs.map((d) => ({ id: d.id, ...d.data() })).slice(0, 10);
         return { libraryWaitlist: libWl, resourceWaitlist };
@@ -355,7 +355,7 @@ async function executeAssistantTool(name, args = {}, context = {}) {
       }
 
       case 'propose_borrow_book': {
-        const doc = await firestore.collection('items').doc(String(args.itemId)).get();
+        const doc = await getRepositoryCollection('items').doc(String(args.itemId)).get();
         if (!doc.exists) return { proposalCreated: false, error: 'Book not found.' };
         const book = projectBook({ id: doc.id, ...doc.data() });
         const proposal = await createActionProposal({
@@ -373,7 +373,7 @@ async function executeAssistantTool(name, args = {}, context = {}) {
       }
 
       case 'propose_reserve_equipment': {
-        const doc = await firestore.collection('items').doc(String(args.itemId)).get();
+        const doc = await getRepositoryCollection('items').doc(String(args.itemId)).get();
         if (!doc.exists) return { proposalCreated: false, error: 'Equipment not found.' };
         const item = doc.data();
         const proposal = await createActionProposal({

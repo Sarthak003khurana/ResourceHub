@@ -56,7 +56,7 @@ const BOOK_LOAN_DAYS = 14;
 
 const firestore =
   admin.firestore();
-const { getRepositoryCollection } = require('../services/unifiedRepository');
+const { getRepositoryCollection, runUnifiedTransaction } = require('../services/unifiedRepository');
 
 function makeUnifiedCol(name) {
   return {
@@ -610,7 +610,7 @@ router.post(
             throw firestoreErr;
           }
         } else {
-          await firestore.runTransaction(
+          await runUnifiedTransaction(
             async transaction => {
               const transactionItemRef =
                 itemsCollection.doc(
@@ -703,7 +703,7 @@ router.post(
       else {
         // Atomic Firestore transaction for equipment conflict detection + creation
         try {
-          await firestore.runTransaction(async (transaction) => {
+          await runUnifiedTransaction(async (transaction) => {
             const itemRef = itemsCollection.doc(itemId);
             const latestItemDoc = await transaction.get(itemRef);
             if (!latestItemDoc.exists) {
@@ -1064,7 +1064,7 @@ router.post(
       // ========================================
 
       try {
-        await firestore.runTransaction(async (transaction) => {
+        await runUnifiedTransaction(async (transaction) => {
           const resRef = reservationsCollection.doc(reservation.id);
           const latestResDoc = await transaction.get(resRef);
           if (!latestResDoc.exists) {
@@ -1148,7 +1148,7 @@ router.post(
             };
           }
         } else {
-          await firestore.runTransaction(
+          await runUnifiedTransaction(
             async transaction => {
               const transactionItemRef =
                 itemsCollection.doc(
@@ -1565,7 +1565,7 @@ router.post(
 
         if (mongoose.connection.readyState === 1) {
           try {
-            await firestore.runTransaction(async (transaction) => {
+            await runUnifiedTransaction(async (transaction) => {
               const resRef = reservationsCollection.doc(reservation.id);
               const latestResDoc = await transaction.get(resRef);
               if (!latestResDoc.exists) {
@@ -1614,7 +1614,7 @@ router.post(
             );
           }
         } else {
-          await firestore.runTransaction(
+          await runUnifiedTransaction(
             async transaction => {
               const reservationRef =
                 reservationsCollection

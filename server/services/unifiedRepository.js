@@ -5,12 +5,14 @@
 // recording failover mutations in SyncJournal for safe reconciliation.
 // ============================================
 
+const { AsyncLocalStorage } = require('async_hooks');
 const crypto = require('crypto');
+const txContextStorage = new AsyncLocalStorage();
 const { firestore } = require('../firebase');
 const { mongoose } = require('../mongodb');
 const MirrorDocument = require('../models/MirrorDocument');
 const SyncJournal = require('../models/SyncJournal');
-const { getActiveDb, handlePrimaryFailure, getDatabaseStatus } = require('./databaseRouter');
+const { getActiveDb, getRouterConfig, handlePrimaryFailure, getDatabaseStatus } = require('./databaseRouter');
 const { recordMutation, normalizeFirestoreValue } = require('./syncService');
 
 function buildMongoFilter(collectionName, filters = []) {
@@ -24,24 +26,28 @@ function buildMongoFilter(collectionName, filters = []) {
     else if (f.op === '>') query[key] = { $gt: f.val };
     else if (f.op === '>=') query[key] = { $gte: f.val };
     else if (f.op === 'in') query[key] = { $in: Array.isArray(f.val) ? f.val : [] };
+    else if (f.op === 'not-in') query[key] = { $nin: Array.isArray(f.val) ? f.val : [] };
+    else if (f.op === 'array-contains') query[key] = f.val;
+    else if (f.op === 'array-contains-any') query[key] = { $in: Array.isArray(f.val) ? f.val : [] };
   }
   return query;
 }
 
-function makeMongoQuery(collectionName, filters = [], sortSpec = null, limitCount = null, mirrorModel = MirrorDocument) {
+function makeMongoQuery(collectionName, filters = [], sortSpec = null, limitCount = null, mirrorModel = MirrorDocument, session = null) {
   const q = {
     where(field, op, val) {
-      return makeMongoQuery(collectionName, [...filters, { field, op, val }], sortSpec, limitCount, mirrorModel);
+      return makeMongoQuery(collectionName, [...filters, { field, op, val }], sortSpec, limitCount, mirrorModel, session);
     },
     orderBy(field, dir = 'asc') {
-      return makeMongoQuery(collectionName, filters, { [`data.${field}`]: dir === 'desc' ? -1 : 1 }, limitCount, mirrorModel);
+      return makeMongoQuery(collectionName, filters, { [`data.${field}`]: dir === 'desc' ? -1 : 1 }, limitCount, mirrorModel, session);
     },
     limit(n) {
-      return makeMongoQuery(collectionName, filters, sortSpec, n, mirrorModel);
+      return makeMongoQuery(collectionName, filters, sortSpec, n, mirrorModel, session);
     },
     async get() {
       const mongoQuery = buildMongoFilter(collectionName, filters);
       let cursor = mirrorModel.find(mongoQuery);
+      if (session && typeof cursor.session === 'function') cursor = cursor.session(session);
       if (sortSpec) cursor = cursor.sort(sortSpec);
       if (limitCount !== null) cursor = cursor.limit(limitCount);
       const rows = await cursor.lean();
@@ -99,7 +105,8 @@ function makeMongoDocRef(collectionName, docId, { mirrorModel = MirrorDocument, 
         payload: cleanData,
         sourceDb: 'mongodb',
         targetDb: 'firestore',
-        journalModel
+        journalModel,
+        session
       });
     },
     async update(patch) {
@@ -122,7 +129,8 @@ function makeMongoDocRef(collectionName, docId, { mirrorModel = MirrorDocument, 
         payload: cleanPatch,
         sourceDb: 'mongodb',
         targetDb: 'firestore',
-        journalModel
+        journalModel,
+        session
       });
     },
     async delete() {
@@ -140,76 +148,157 @@ function makeMongoDocRef(collectionName, docId, { mirrorModel = MirrorDocument, 
         payload: null,
         sourceDb: 'mongodb',
         targetDb: 'firestore',
-        journalModel
+        journalModel,
+        session
       });
     }
   };
 }
 
 function getRepositoryCollection(collectionName, options = {}) {
-  const activeDb = options.forceDb || getActiveDb();
+  const ctx = txContextStorage.getStore();
+  const activeDb = options.forceDb || ctx?.db || getActiveDb();
   if (activeDb === 'mongodb') {
     const mirrorModel = options.mirrorModel || MirrorDocument;
     const journalModel = options.journalModel || SyncJournal;
+    const session = options.session !== undefined ? options.session : (ctx?.session || null);
     return {
-      doc: (id) => makeMongoDocRef(collectionName, id, { mirrorModel, journalModel, session: options.session || null }),
-      where: (field, op, val) => makeMongoQuery(collectionName, [{ field, op, val }], null, null, mirrorModel),
-      orderBy: (field, dir) => makeMongoQuery(collectionName, [], { [`data.${field}`]: dir === 'desc' ? -1 : 1 }, null, mirrorModel),
-      limit: (n) => makeMongoQuery(collectionName, [], null, n, mirrorModel),
-      get: () => makeMongoQuery(collectionName, [], null, null, mirrorModel).get()
+      doc: (id) => makeMongoDocRef(collectionName, id, { mirrorModel, journalModel, session }),
+      where: (field, op, val) => makeMongoQuery(collectionName, [{ field, op, val }], null, null, mirrorModel, session),
+      orderBy: (field, dir) => makeMongoQuery(collectionName, [], { [`data.${field}`]: dir === 'desc' ? -1 : 1 }, null, mirrorModel, session),
+      limit: (n) => makeMongoQuery(collectionName, [], null, n, mirrorModel, session),
+      get: () => makeMongoQuery(collectionName, [], null, null, mirrorModel, session).get()
     };
   }
   return firestore.collection(collectionName);
 }
 
 async function executeWithFailover(firestoreFn, mongoFn) {
-  if (getActiveDb() === 'mongodb') {
+  const primary = getRouterConfig().primary;
+  const activeDb = getActiveDb();
+
+  if (activeDb === 'mongodb') {
+    if (primary === 'mongodb') {
+      try {
+        return await mongoFn();
+      } catch (err) {
+        const failover = handlePrimaryFailure(err);
+        if (failover.failoverTriggered) {
+          return firestoreFn();
+        }
+        throw err;
+      }
+    }
     return mongoFn();
   }
+
   try {
     return await firestoreFn();
   } catch (err) {
-    const failover = handlePrimaryFailure(err);
-    if (failover.failoverTriggered) {
-      return mongoFn();
+    if (primary === 'firestore') {
+      const failover = handlePrimaryFailure(err);
+      if (failover.failoverTriggered) {
+        return mongoFn();
+      }
     }
     throw err;
   }
 }
 
+function makeMongoUnavailableError(message = 'Database is temporarily unavailable. Please try again shortly.') {
+  const err = new Error(message);
+  err.statusCode = 503;
+  err.code = 'DATABASE_UNAVAILABLE';
+  err.unavailable = true;
+  return err;
+}
+
+function createMongoTxWrapper(pendingWrites, session = null) {
+  const track = (promise) => {
+    const p = Promise.resolve(promise);
+    pendingWrites.push(p);
+    return p;
+  };
+  const tx = {
+    _db: 'mongodb',
+    _session: session,
+    get: async (refOrQuery) => refOrQuery.get(),
+    set: (ref, data, opts) => track(ref.set(data, opts)),
+    update: (ref, patch) => track(ref.update(patch)),
+    delete: (ref) => track(ref.delete())
+  };
+  return tx;
+}
+
 async function runUnifiedTransaction(fn, options = {}) {
+  const primary = getRouterConfig().primary;
   const activeDb = options.forceDb || getActiveDb();
   if (activeDb === 'mongodb') {
-    const useSession = mongoose.connection.readyState === 1 && typeof mongoose.startSession === 'function';
-    if (!useSession) {
-      return fn({
-        get: async (ref) => ref.get(),
-        set: (ref, data, opts) => ref.set(data, opts),
-        update: (ref, patch) => ref.update(patch),
-        delete: (ref) => ref.delete()
-      });
+    const hasConnectedMongo = mongoose.connection.readyState === 1 && typeof mongoose.startSession === 'function';
+    if (!hasConnectedMongo) {
+      if (options.mockSession || options.allowNonTransactionalMock) {
+        const pendingWrites = [];
+        const tx = createMongoTxWrapper(pendingWrites, options.mockSession || null);
+        const result = await txContextStorage.run({ db: 'mongodb', session: options.mockSession || null }, () =>
+          fn(tx, options.mockSession || null)
+        );
+        if (pendingWrites.length > 0) await Promise.all(pendingWrites);
+        return result;
+      }
+      const unavailErr = makeMongoUnavailableError('Primary MongoDB database session is currently unavailable.');
+      if (primary === 'mongodb' && !options.disableFailoverRetry) {
+        const failover = handlePrimaryFailure(unavailErr);
+        if (failover.failoverTriggered) {
+          return runUnifiedTransaction(fn, { ...options, forceDb: 'firestore', disableFailoverRetry: true });
+        }
+      }
+      throw unavailErr;
     }
+
     const session = await mongoose.startSession();
     try {
       let result;
       await session.withTransaction(async () => {
-        const tx = {
-          get: async (ref) => ref.get(),
-          set: (ref, data, opts) => ref.set(data, opts),
-          update: (ref, patch) => ref.update(patch),
-          delete: (ref) => ref.delete()
-        };
-        result = await fn(tx, session);
+        const pendingWrites = [];
+        const tx = createMongoTxWrapper(pendingWrites, session);
+        result = await txContextStorage.run({ db: 'mongodb', session }, () => fn(tx, session));
+        if (pendingWrites.length > 0) {
+          await Promise.all(pendingWrites);
+        }
       });
       return result;
+    } catch (err) {
+      if (primary === 'mongodb' && !options.disableFailoverRetry) {
+        const failover = handlePrimaryFailure(err);
+        if (failover.failoverTriggered) {
+          return runUnifiedTransaction(fn, { ...options, forceDb: 'firestore', disableFailoverRetry: true });
+        }
+      }
+      throw err;
     } finally {
       await session.endSession().catch(() => {});
     }
   }
-  return firestore.runTransaction(fn);
+
+  try {
+    return await firestore.runTransaction(async (transaction) => {
+      transaction._db = 'firestore';
+      transaction._session = null;
+      return txContextStorage.run({ db: 'firestore', session: null }, () => fn(transaction, null));
+    });
+  } catch (err) {
+    if (primary === 'firestore' && !options.disableFailoverRetry) {
+      const failover = handlePrimaryFailure(err);
+      if (failover.failoverTriggered) {
+        return runUnifiedTransaction(fn, { ...options, forceDb: 'mongodb', disableFailoverRetry: true });
+      }
+    }
+    throw err;
+  }
 }
 
 function isCollectionSyncedInMongo(collectionName) {
+  if (getRouterConfig().primary === 'mongodb') return true;
   const status = getDatabaseStatus();
   const completed = status.sync?.completedCollections || [];
   if (status.sync?.replicaVerified) return true;
@@ -218,6 +307,7 @@ function isCollectionSyncedInMongo(collectionName) {
 
 function assertMongoCollectionReady(collectionName) {
   if (getActiveDb() !== 'mongodb') return;
+  if (getRouterConfig().primary === 'mongodb') return;
   const status = getDatabaseStatus();
   const completed = status.sync?.completedCollections || [];
   if (!status.sync?.replicaVerified && !completed.includes(collectionName)) {

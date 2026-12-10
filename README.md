@@ -120,10 +120,10 @@ Traditional academic libraries and university laboratories rely on fragmented re
     <td width="50%" valign="top">
 
 ### Database Reliability
-- **Primary Store (Firestore)**: Cloud Firestore serves as the authoritative primary database during `NORMAL` operation.
-- **Secondary Store (MongoDB Atlas)**: `resourcehub` database acts as the secondary replica (`MirrorDocument`) and failover target.
-- **Synchronization & Journal**: Writes do **not** bypass the router to hit both databases blindly; `unifiedRepository.js` and `syncService.js` maintain exclusive write ownership and record mutations in `SyncJournal` for safe reconciliation.
-- **Controlled Failover**: On Firestore unavailability or quota exhaustion, `databaseRouter.js` transitions to `DEGRADED_MONGODB`, tracks pending operations, and blocks unsafe failback until conflicts/pending writes are reconciled.
+- **Primary Store (MongoDB Atlas)**: `resourcehub` database serves as the authoritative primary database (`DB_PRIMARY=mongodb`) using Mongoose ACID transactions (`session.withTransaction`), compound indexes, and atomic updates.
+- **Secondary Store (Firebase Firestore)**: Cloud Firestore (`resourcehub-9ebef`) serves as the quota-aware secondary database (`DB_SECONDARY=firestore`) while Firebase Authentication remains active for Google Sign-In.
+- **Quota-Aware Synchronization**: `unifiedRepository.js` and `syncService.js` maintain exclusive write ownership, record mutations in `SyncJournal`, and defer secondary batch sync (`syncPendingBatchSafe`) via circuit-breaker backoff on `RESOURCE_EXHAUSTED` instead of synchronously writing every mutation to Firestore.
+- **Controlled Failover**: Failover from MongoDB to Firestore is only permitted when replica freshness, zero pending journal operations, and open Firestore quota are verified (`MODES.BLOCKED` prevents split-brain or stale failover).
 
     </td>
   </tr>
@@ -196,10 +196,10 @@ flowchart LR
     API --> Auth["Authentication & RBAC Middleware (JWT + tokenVersion + Rate Limiter)"]
     Auth --> Services["Service Layer (Library, Circulation, AI, Notifications, Analytics)"]
 
-    Services --> Router["Database Router & Unified Repository"]
-    Router -->|"Primary Reads & Writes (NORMAL)"| Firestore["Firebase Firestore (Primary Database)"]
-    Router -->|"Sync Journal & Controlled Failover (DEGRADED_MONGODB)"| Mongo["MongoDB Atlas - resourcehub (Secondary Database)"]
-    Firestore -.->|"Reconciled Sync"| Mongo
+    Services --> Router["Database Router & Unified Repository (DB_PRIMARY=mongodb)"]
+    Router -->|"Primary Reads, Writes & ACID Sessions (NORMAL)"| Mongo["MongoDB Atlas - resourcehub (Primary Database)"]
+    Router -->|"Controlled Failover Only (DEGRADED_FIRESTORE)"| Firestore["Firebase Firestore (Quota-Aware Secondary)"]
+    Mongo -.->|"SyncJournal & Quota-Aware Batch Sync"| Firestore
 
     Services -->|"Function Calling & Verified Analytics"| Gemini["Google Gemini API"]
     Services -->|"Transactional Emails"| Brevo["Brevo Email API"]
@@ -432,8 +432,8 @@ npm run build
 | :--- | :--- | :--- |
 | **Frontend SPA** | **Vercel** | Built from `client` (`npm run build` → `client/dist`); [vercel.json](vercel.json) rewrites all routes to `/index.html`; `VITE_API_URL` targets the Render backend. |
 | **Backend API** | **Render** | Node.js `20.x` service (`npm ci` + `npm start`); `NODE_ENV=production`, `CORS_ORIGIN`, `FIREBASE_SERVICE_ACCOUNT`, `MONGODB_URI`, Gemini, and Brevo variables configured. |
-| **Primary DB** | **Firebase Firestore** | Security rules (`firestore.rules`) and composite indexes (`firestore.indexes.json`) deployed; authorized domain configured for Vercel Google Sign-In. |
-| **Secondary DB** | **MongoDB Atlas** | Connected to `resourcehub` database for mirrored reads/writes and `DEGRADED_MONGODB` failover. |
+| **Primary DB** | **MongoDB Atlas** | `DB_PRIMARY=mongodb` connected to `resourcehub` database with Mongoose ACID transactions and compound indexes. |
+| **Secondary DB & Auth** | **Firebase Firestore & Auth** | `DB_SECONDARY=firestore` with quota-aware `SyncJournal` batch sync; Firebase Auth retained for Google Sign-In. |
 
 > **Free-Tier & Operational Caveats**:
 > - Free-tier Render services spin down after inactivity, causing cold-start latency and pausing in-process scheduler timers and SSE streams while asleep; uninterrupted background reminders and simulated overstay calls require an always-running backend instance.

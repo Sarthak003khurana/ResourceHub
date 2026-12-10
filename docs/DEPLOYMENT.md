@@ -8,8 +8,9 @@ This document describes the production deployment configuration for hosting the 
 
 - **Frontend (Vercel)**: Static SPA served from `client/dist` (`npm run build` inside `client`), with SPA fallback routing configured in [vercel.json](../vercel.json).
 - **Backend (Render)**: Node.js Express service started via `npm start` (`node server/server.js`), exposing REST + SSE endpoints under `/api/*` and health checks at `GET /api/health`.
-- **Primary Database**: Google Cloud Firestore (`resourcehub-9ebef` or target Firebase project).
-- **Secondary Replica / Failover**: MongoDB Atlas (`resourcehub` database).
+- **Primary Database**: MongoDB Atlas (`resourcehub` database, `DB_PRIMARY=mongodb`).
+- **Secondary Database**: Google Cloud Firestore (`resourcehub-9ebef`, `DB_SECONDARY=firestore` with quota-aware `SyncJournal` batch sync).
+- **Authentication**: Firebase Authentication retained for Google Sign-In alongside JWT + `bcryptjs`.
 
 ---
 
@@ -33,6 +34,10 @@ This document describes the production deployment configuration for hosting the 
 | `QR_TOKEN_SECRET` | Distinct strong random secret for signing library QR gate passes |
 | `FCM_TOKEN_ENCRYPTION_KEY` | Strong random key for encrypting notification tokens |
 | `FIREBASE_SERVICE_ACCOUNT` | Single-line JSON string of the Firebase Admin service account (exact variable name read by [server/firebase.js](../server/firebase.js)) |
+| `DB_PRIMARY` | `mongodb` (sets MongoDB Atlas as authoritative primary database) |
+| `DB_SECONDARY` | `firestore` (sets Firestore as quota-aware secondary) |
+| `DB_FAILOVER_ENABLED` | `true` (enables gated failover only when replica is verified & quota open) |
+| `DB_AUTO_FAILBACK` | `false` (prevents automatic failback before journal reconciliation) |
 | `MONGODB_URI` | `mongodb+srv://<user>:<password>@<cluster>.mongodb.net/resourcehub` |
 | `GEMINI_API_KEY` | Google Gemini API key |
 | `EMAIL_PROVIDER` | `brevo` |

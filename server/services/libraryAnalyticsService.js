@@ -4,6 +4,7 @@
 // ============================================
 
 const { firestore } = require('../firebase');
+const { getRepositoryCollection, executeWithFailover } = require('./unifiedRepository');
 const {
   DEFAULT_LIBRARY_ID,
   DEFAULT_LIBRARY_CONFIG,
@@ -90,7 +91,7 @@ function parseDateRange({ range = '7d', startDate = null, endDate = null, nowMs 
 async function captureOccupancySnapshot(libraryId = DEFAULT_LIBRARY_ID, { nowMs = Date.now() } = {}) {
   const bucketMs = Math.floor(nowMs / SNAPSHOT_INTERVAL_MS) * SNAPSHOT_INTERVAL_MS;
   const snapId = `${libraryId}__${bucketMs}`;
-  const ref = firestore.collection(SNAPSHOTS_COL).doc(snapId);
+  const ref = getRepositoryCollection(SNAPSHOTS_COL).doc(snapId);
   const existing = await ref.get();
   if (existing.exists) {
     return { created: false, snapshot: existing.data() };
@@ -149,13 +150,34 @@ async function getAnalyticsOverview(params = {}) {
     }
   }
 
-  const [config, bookingsSnap, attendanceSnap, waitlistSnap, snapshotsSnap] = await Promise.all([
-    getLibraryConfig(libraryId),
-    firestore.collection('library_bookings').where('libraryId', '==', libraryId).get(),
-    firestore.collection('library_attendance').where('libraryId', '==', libraryId).get(),
-    firestore.collection('library_waitlist').where('libraryId', '==', libraryId).get(),
-    firestore.collection(SNAPSHOTS_COL).where('libraryId', '==', libraryId).get()
+  const fetchAnalyticsDocs = (forceDb) => Promise.all([
+    getRepositoryCollection('library_bookings', { forceDb }).where('libraryId', '==', libraryId).limit(1000).get(),
+    getRepositoryCollection('library_attendance', { forceDb }).where('libraryId', '==', libraryId).limit(1000).get(),
+    getRepositoryCollection('library_waitlist', { forceDb }).where('libraryId', '==', libraryId).limit(500).get(),
+    getRepositoryCollection(SNAPSHOTS_COL, { forceDb }).where('libraryId', '==', libraryId).limit(500).get()
   ]);
+
+  let config;
+  let bookingsSnap;
+  let attendanceSnap;
+  let waitlistSnap;
+  let snapshotsSnap;
+  try {
+    [config, [bookingsSnap, attendanceSnap, waitlistSnap, snapshotsSnap]] = await Promise.all([
+      getLibraryConfig(libraryId),
+      executeWithFailover(
+        () => fetchAnalyticsDocs('firestore'),
+        () => fetchAnalyticsDocs('mongodb')
+      )
+    ]);
+  } catch (err) {
+    if (err && err.statusCode) throw err;
+    const unavailable = new Error('Library analytics are temporarily unavailable. Please try again shortly.');
+    unavailable.statusCode = 503;
+    unavailable.code = 'DATABASE_UNAVAILABLE';
+    unavailable.unavailable = true;
+    throw unavailable;
+  }
 
   const currentCapacity = Number(config.totalCapacity || DEFAULT_LIBRARY_CONFIG.totalCapacity);
   const openHour = Math.floor(parseTimeToMinutes(config.openTime || '07:00') / 60);

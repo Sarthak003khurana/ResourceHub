@@ -4,7 +4,7 @@
 // ============================================
 
 const crypto = require('crypto');
-const { firestore } = require('../firebase');
+const { getRepositoryCollection, runUnifiedTransaction } = require('./unifiedRepository');
 const { NOTIFICATION_EVENT_TYPES, enqueueOutboxEvent } = require('./notificationOutboxService');
 
 const ANNOUNCEMENTS_COL = 'announcements';
@@ -53,12 +53,12 @@ async function createAnnouncement(payload, adminUser) {
     updatedAt: nowIso
   };
 
-  await firestore.collection(ANNOUNCEMENTS_COL).doc(id).set(record);
+  await getRepositoryCollection(ANNOUNCEMENTS_COL).doc(id).set(record);
   return record;
 }
 
 async function listAnnouncements() {
-  const snap = await firestore.collection(ANNOUNCEMENTS_COL).get();
+  const snap = await getRepositoryCollection(ANNOUNCEMENTS_COL).get();
   return snap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
@@ -66,7 +66,7 @@ async function listAnnouncements() {
 
 async function resolveAudienceUserIds(audience) {
   if (audience === 'LIBRARY_ACTIVE') {
-    const bkSnap = await firestore.collection('library_bookings').get();
+    const bkSnap = await getRepositoryCollection('library_bookings').get();
     const ids = new Set();
     for (const d of bkSnap.docs) {
       const b = d.data();
@@ -77,7 +77,7 @@ async function resolveAudienceUserIds(audience) {
     return [...ids];
   }
 
-  const usersSnap = await firestore.collection('users').get();
+  const usersSnap = await getRepositoryCollection('users').get();
   const users = usersSnap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
     .filter((u) => !u.disabled && u.status !== 'disabled');
@@ -94,10 +94,9 @@ async function resolveAudienceUserIds(audience) {
  * to avoid single-transaction Firestore limits.
  */
 async function publishAnnouncement(announcementId, adminUser) {
-  const ref = firestore.collection(ANNOUNCEMENTS_COL).doc(announcementId);
-
   // Atomic state claim prevents duplicate publication
-  const claimed = await firestore.runTransaction(async (transaction) => {
+  const claimed = await runUnifiedTransaction(async (transaction) => {
+    const ref = getRepositoryCollection(ANNOUNCEMENTS_COL, { forceDb: transaction._db, session: transaction._session || null }).doc(announcementId);
     const doc = await transaction.get(ref);
     if (!doc.exists) throw makeHttpError(404, 'Announcement not found.');
     const data = { id: doc.id, ...doc.data() };
@@ -143,12 +142,13 @@ async function publishAnnouncement(announcementId, adminUser) {
     deliveredCount: userIds.length,
     updatedAt: nowIso
   };
+  const ref = getRepositoryCollection(ANNOUNCEMENTS_COL).doc(announcementId);
   await ref.update(finalPatch);
   return { ...claimed, ...finalPatch };
 }
 
 async function cancelAnnouncement(announcementId, adminUser) {
-  const ref = firestore.collection(ANNOUNCEMENTS_COL).doc(announcementId);
+  const ref = getRepositoryCollection(ANNOUNCEMENTS_COL).doc(announcementId);
   const doc = await ref.get();
   if (!doc.exists) throw makeHttpError(404, 'Announcement not found.');
   if (doc.data().status === 'PUBLISHED') {

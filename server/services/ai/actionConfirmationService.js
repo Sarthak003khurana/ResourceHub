@@ -5,7 +5,7 @@
 // ============================================
 
 const crypto = require('crypto');
-const { firestore } = require('../../firebase');
+const { getRepositoryCollection, runUnifiedTransaction } = require('../unifiedRepository');
 const { createLibraryBooking, cancelLibraryBooking } = require('../libraryService');
 const { extendLibraryBooking } = require('../librarySessionService');
 const { joinWaitlist, acceptWaitlistOffer } = require('../libraryWaitlistService');
@@ -67,12 +67,12 @@ async function createActionProposal({
     updatedAt: nowIso
   };
 
-  await firestore.collection(PROPOSALS_COL).doc(id).set(record);
+  await getRepositoryCollection(PROPOSALS_COL).doc(id).set(record);
   return record;
 }
 
 async function getProposalForUser(proposalId, userId) {
-  const doc = await firestore.collection(PROPOSALS_COL).doc(proposalId).get();
+  const doc = await getRepositoryCollection(PROPOSALS_COL).doc(proposalId).get();
   if (!doc.exists) throw makeHttpError(404, 'Action proposal not found.');
   const data = { id: doc.id, ...doc.data() };
   if (data.userId !== userId) throw makeHttpError(403, 'You do not have permission to access this proposal.');
@@ -80,7 +80,7 @@ async function getProposalForUser(proposalId, userId) {
 }
 
 async function cancelProposal(proposalId, user) {
-  const ref = firestore.collection(PROPOSALS_COL).doc(proposalId);
+  const ref = getRepositoryCollection(PROPOSALS_COL).doc(proposalId);
   const existing = await getProposalForUser(proposalId, user.id);
   if (existing.status !== 'PENDING') {
     throw makeHttpError(409, `Proposal is already ${existing.status}.`);
@@ -92,12 +92,13 @@ async function cancelProposal(proposalId, user) {
 }
 
 async function executeBorrowBook(itemId, user, idempotencyKey = null) {
-  const itemRef = firestore.collection('items').doc(itemId);
-  const resRef = firestore.collection('reservations').doc(crypto.randomUUID());
   const now = new Date();
   const due = new Date(now.getTime() + 14 * 86400000);
 
-  const created = await firestore.runTransaction(async (tx) => {
+  const created = await runUnifiedTransaction(async (tx) => {
+    const opts = { forceDb: tx._db, session: tx._session || null };
+    const itemRef = getRepositoryCollection('items', opts).doc(itemId);
+    const resRef = getRepositoryCollection('reservations', opts).doc(crypto.randomUUID());
     const itemDoc = await tx.get(itemRef);
     if (!itemDoc.exists) throw makeHttpError(404, 'Book not found.');
     const item = itemDoc.data();
@@ -143,10 +144,11 @@ async function executeBorrowBook(itemId, user, idempotencyKey = null) {
 
 async function executeReserveEquipment(itemId, startDate, endDate, user, idempotencyKey = null) {
   const { start, end } = parseReservationRange(startDate, endDate);
-  const itemRef = firestore.collection('items').doc(itemId);
-  const resRef = firestore.collection('reservations').doc(crypto.randomUUID());
 
-  const created = await firestore.runTransaction(async (tx) => {
+  const created = await runUnifiedTransaction(async (tx) => {
+    const opts = { forceDb: tx._db, session: tx._session || null };
+    const itemRef = getRepositoryCollection('items', opts).doc(itemId);
+    const resRef = getRepositoryCollection('reservations', opts).doc(crypto.randomUUID());
     const itemDoc = await tx.get(itemRef);
     if (!itemDoc.exists) throw makeHttpError(404, 'Equipment not found.');
     const item = itemDoc.data();
@@ -154,7 +156,7 @@ async function executeReserveEquipment(itemId, startDate, endDate, user, idempot
       throw makeHttpError(409, 'This equipment is currently under maintenance and cannot be reserved.');
     }
     const activeSnap = await tx.get(
-      firestore.collection('reservations').where('itemId', '==', itemId).where('status', '==', 'active')
+      getRepositoryCollection('reservations', opts).where('itemId', '==', itemId).where('status', '==', 'active')
     );
     const conflict = activeSnap.docs.some((d) => {
       const ex = d.data();
@@ -195,13 +197,13 @@ async function executeReserveEquipment(itemId, startDate, endDate, user, idempot
 async function reconcileExistingExecution(proposal) {
   const args = proposal.args || {};
   if (proposal.actionType === ALLOWED_ACTION_TYPES.RESERVE_LIBRARY && proposal.idempotencyKey) {
-    const snap = await firestore.collection('library_bookings').where('idempotencyKey', '==', proposal.idempotencyKey).get();
+    const snap = await getRepositoryCollection('library_bookings').where('idempotencyKey', '==', proposal.idempotencyKey).get();
     if (!snap.empty) {
       return { booking: { id: snap.docs[0].id, ...snap.docs[0].data() }, recovered: true };
     }
   }
   if (proposal.actionType === ALLOWED_ACTION_TYPES.EXTEND_LIBRARY_SESSION && args.bookingId && proposal.idempotencyKey) {
-    const bDoc = await firestore.collection('library_bookings').doc(args.bookingId).get();
+    const bDoc = await getRepositoryCollection('library_bookings').doc(args.bookingId).get();
     if (bDoc.exists) {
       const b = bDoc.data();
       const ext = Array.isArray(b.extensionHistory)
@@ -211,20 +213,20 @@ async function reconcileExistingExecution(proposal) {
     }
   }
   if (proposal.actionType === ALLOWED_ACTION_TYPES.CANCEL_LIBRARY_BOOKING && args.bookingId) {
-    const bDoc = await firestore.collection('library_bookings').doc(args.bookingId).get();
+    const bDoc = await getRepositoryCollection('library_bookings').doc(args.bookingId).get();
     if (bDoc.exists && bDoc.data().status === 'CANCELLED') {
       return { booking: { id: bDoc.id, ...bDoc.data() }, recovered: true };
     }
   }
   if (proposal.actionType === ALLOWED_ACTION_TYPES.JOIN_LIBRARY_WAITLIST) {
-    const wlSnap = await firestore.collection('library_waitlist').where('userId', '==', proposal.userId).get();
+    const wlSnap = await getRepositoryCollection('library_waitlist').where('userId', '==', proposal.userId).get();
     const match = wlSnap.docs
       .map((d) => ({ id: d.id, ...d.data() }))
       .find((w) => w.date === args.date && w.preferredStartTime === args.preferredStartTime && w.status === 'WAITING');
     if (match) return { waitlistEntry: match, recovered: true };
   }
   if (proposal.actionType === ALLOWED_ACTION_TYPES.ACCEPT_LIBRARY_WAITLIST_OFFER && args.waitlistId) {
-    const wlDoc = await firestore.collection('library_waitlist').doc(args.waitlistId).get();
+    const wlDoc = await getRepositoryCollection('library_waitlist').doc(args.waitlistId).get();
     if (wlDoc.exists && wlDoc.data().status === 'ACCEPTED') {
       return { waitlistEntry: { id: wlDoc.id, ...wlDoc.data() }, recovered: true };
     }
@@ -234,7 +236,7 @@ async function reconcileExistingExecution(proposal) {
       proposal.actionType === ALLOWED_ACTION_TYPES.RESERVE_EQUIPMENT) &&
     proposal.idempotencyKey
   ) {
-    const snap = await firestore.collection('reservations').where('idempotencyKey', '==', proposal.idempotencyKey).get();
+    const snap = await getRepositoryCollection('reservations').where('idempotencyKey', '==', proposal.idempotencyKey).get();
     if (!snap.empty) {
       return { reservation: { id: snap.docs[0].id, ...snap.docs[0].data() }, recovered: true };
     }
@@ -243,11 +245,12 @@ async function reconcileExistingExecution(proposal) {
 }
 
 async function confirmProposal(proposalId, user, { nowMs = Date.now() } = {}) {
-  const ref = firestore.collection(PROPOSALS_COL).doc(proposalId);
+  const ref = getRepositoryCollection(PROPOSALS_COL).doc(proposalId);
 
   // Atomically claim PENDING (or expired CONFIRMING lease) -> CONFIRMING
-  const claimed = await firestore.runTransaction(async (tx) => {
-    const doc = await tx.get(ref);
+  const claimed = await runUnifiedTransaction(async (tx) => {
+    const txRef = getRepositoryCollection(PROPOSALS_COL, { forceDb: tx._db, session: tx._session || null }).doc(proposalId);
+    const doc = await tx.get(txRef);
     if (!doc.exists) throw makeHttpError(404, 'Action proposal not found.');
     const p = { id: doc.id, ...doc.data() };
     if (p.userId !== user.id) throw makeHttpError(403, 'You are not authorized to confirm this proposal.');
@@ -261,10 +264,10 @@ async function confirmProposal(proposalId, user, { nowMs = Date.now() } = {}) {
       throw makeHttpError(409, `Proposal has already been ${p.status.toLowerCase()}.`);
     }
     if (p.status === 'PENDING' && nowMs > Number(p.expiresAtMs || 0)) {
-      tx.update(ref, { status: 'EXPIRED', updatedAt: new Date(nowMs).toISOString() });
+      tx.update(txRef, { status: 'EXPIRED', updatedAt: new Date(nowMs).toISOString() });
       throw makeHttpError(410, 'This action proposal has expired. Please ask the assistant to prepare a fresh one.');
     }
-    tx.update(ref, {
+    tx.update(txRef, {
       status: 'CONFIRMING',
       confirmLeaseExpiresAtMs: nowMs + CONFIRM_LEASE_MS,
       updatedAt: new Date(nowMs).toISOString()

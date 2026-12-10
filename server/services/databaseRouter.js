@@ -12,13 +12,26 @@ const RouterState = require('../models/RouterState');
 const MODES = Object.freeze({
   NORMAL: 'NORMAL',
   DEGRADED_MONGODB: 'DEGRADED_MONGODB',
+  DEGRADED_FIRESTORE: 'DEGRADED_FIRESTORE',
   RECOVERY_REQUIRED: 'RECOVERY_REQUIRED',
   BLOCKED: 'BLOCKED'
 });
 
+function getConfiguredPrimary() {
+  return (process.env.DB_PRIMARY || 'firestore').toLowerCase().trim();
+}
+
+function getConfiguredSecondary() {
+  if (process.env.DB_SECONDARY) {
+    return process.env.DB_SECONDARY.toLowerCase().trim();
+  }
+  return getConfiguredPrimary() === 'mongodb' ? 'firestore' : 'mongodb';
+}
+
+const initialPrimary = getConfiguredPrimary();
 const routerState = {
-  activeDb: 'firestore',
-  writeOwner: 'firestore',
+  activeDb: initialPrimary,
+  writeOwner: initialPrimary,
   mode: MODES.NORMAL,
   replicaVerified: false,
   expectedCollections: [],
@@ -35,9 +48,10 @@ const routerState = {
 };
 
 function getRouterConfig() {
+  const primary = getConfiguredPrimary();
   return {
-    primary: (process.env.DB_PRIMARY || 'firestore').toLowerCase().trim(),
-    secondary: (process.env.DB_SECONDARY || 'mongodb').toLowerCase().trim(),
+    primary,
+    secondary: getConfiguredSecondary(),
     failoverEnabled: String(process.env.DB_FAILOVER_ENABLED || 'true').toLowerCase() !== 'false',
     autoFailback: String(process.env.DB_AUTO_FAILBACK || 'false').toLowerCase() === 'true'
   };
@@ -97,11 +111,14 @@ async function persistRouterState(stateModel = RouterState) {
 async function hydrateRouterState(stateModel = RouterState) {
   if (!isMongoConnected() && stateModel === RouterState) return null;
   try {
+    const cfg = getRouterConfig();
     const saved = await stateModel.findOne({ key: 'primary_router' }).lean();
-    if (!saved) return null;
-    routerState.activeDb = saved.activeDb || 'firestore';
-    routerState.writeOwner = saved.writeOwner || 'firestore';
-    routerState.mode = saved.mode || MODES.NORMAL;
+    if (!saved) {
+      routerState.activeDb = cfg.primary;
+      routerState.writeOwner = cfg.primary;
+      routerState.mode = MODES.NORMAL;
+      return null;
+    }
     routerState.replicaVerified = Boolean(saved.replicaVerified);
     routerState.expectedCollections = Array.isArray(saved.expectedCollections) ? saved.expectedCollections : [];
     routerState.completedCollections = Array.isArray(saved.completedCollections) ? saved.completedCollections : [];
@@ -114,6 +131,16 @@ async function hydrateRouterState(stateModel = RouterState) {
     routerState.failoverActivatedAt = saved.failoverActivatedAt || null;
     routerState.failoverReason = saved.failoverReason || null;
     routerState.lastError = saved.lastError || null;
+
+    if (cfg.primary === 'mongodb') {
+      routerState.activeDb = 'mongodb';
+      routerState.writeOwner = 'mongodb';
+      routerState.mode = MODES.NORMAL;
+    } else {
+      routerState.activeDb = saved.activeDb || cfg.primary;
+      routerState.writeOwner = saved.writeOwner || cfg.primary;
+      routerState.mode = saved.mode || MODES.NORMAL;
+    }
     return saved;
   } catch {
     return null;
@@ -203,9 +230,51 @@ function activateFailover(reason = 'Primary database unavailable', options = {})
   };
 }
 
+function canFailoverToFirestore(options = {}) {
+  const cfg = getRouterConfig();
+  if (!cfg.failoverEnabled || cfg.secondary !== 'firestore') return false;
+  if (isQuotaCircuitOpen()) return false;
+  const replicaOk = options.replicaVerified !== undefined ? Boolean(options.replicaVerified) : routerState.replicaVerified;
+  if (!replicaOk) return false;
+  const pending = options.pendingOperations !== undefined ? Number(options.pendingOperations) : Number(routerState.pendingOperations || 0);
+  if (pending > 0 || Number(routerState.conflictsCount || 0) > 0) return false;
+  return true;
+}
+
+function activateFailoverToFirestore(reason = 'Primary MongoDB unavailable', options = {}) {
+  if (!canFailoverToFirestore(options)) {
+    routerState.mode = MODES.BLOCKED;
+    routerState.lastError = `Failover to Firestore blocked: quotaOpen=${isQuotaCircuitOpen()}, replicaVerified=${options.replicaVerified ?? routerState.replicaVerified}, pendingOps=${options.pendingOperations ?? routerState.pendingOperations}`;
+    return { activated: false, reason: routerState.lastError, mode: routerState.mode };
+  }
+  routerState.activeDb = 'firestore';
+  routerState.writeOwner = 'firestore';
+  routerState.mode = MODES.DEGRADED_FIRESTORE;
+  routerState.failoverActivatedAt = new Date().toISOString();
+  routerState.failoverReason = String(reason || 'MongoDB unavailable').slice(0, 200);
+  routerState.lastError = routerState.failoverReason;
+  persistRouterState().catch(() => {});
+  return {
+    activated: true,
+    activeDb: routerState.activeDb,
+    writeOwner: routerState.writeOwner,
+    mode: routerState.mode
+  };
+}
+
 function handlePrimaryFailure(err, options = {}) {
   if (!isDbAvailabilityError(err)) {
     return { failoverTriggered: false, availabilityError: false };
+  }
+  const cfg = getRouterConfig();
+  if (cfg.primary === 'mongodb') {
+    routerState.lastError = String(err.message || err.details || 'Primary MongoDB availability failure').slice(0, 200);
+    const res = activateFailoverToFirestore(routerState.lastError, options);
+    return {
+      failoverTriggered: res.activated,
+      availabilityError: true,
+      mode: res.mode
+    };
   }
   if (isQuotaExhaustedError(err)) {
     tripQuotaCircuit(err);
@@ -227,30 +296,35 @@ function approveFailback({ pendingRemaining = 0, conflictsCount = 0 } = {}) {
       message: `Cannot fail back while ${pendingRemaining} pending operation(s) or ${conflictsCount} conflict(s) remain.`
     };
   }
-  routerState.activeDb = 'firestore';
-  routerState.writeOwner = 'firestore';
+  const primary = getRouterConfig().primary;
+  routerState.activeDb = primary;
+  routerState.writeOwner = primary;
   routerState.mode = MODES.NORMAL;
   routerState.lastError = null;
   routerState.failoverReason = null;
   return {
     switched: true,
-    activeDb: 'firestore',
-    writeOwner: 'firestore',
+    activeDb: primary,
+    writeOwner: primary,
     mode: MODES.NORMAL
   };
 }
 
 function getActiveDb() {
   const cfg = getRouterConfig();
-  if (cfg.primary === 'mongodb' && isMongoConnected()) {
+  if (cfg.primary === 'mongodb') {
+    if (routerState.mode === MODES.DEGRADED_FIRESTORE && routerState.activeDb === 'firestore') {
+      return 'firestore';
+    }
     return 'mongodb';
   }
   return routerState.activeDb;
 }
 
 function resetRouterForTests() {
-  routerState.activeDb = 'firestore';
-  routerState.writeOwner = 'firestore';
+  const primary = getRouterConfig().primary;
+  routerState.activeDb = primary;
+  routerState.writeOwner = primary;
   routerState.mode = MODES.NORMAL;
   routerState.replicaVerified = false;
   routerState.expectedCollections = [];
@@ -276,14 +350,14 @@ function getDatabaseStatus() {
     writeOwner: routerState.writeOwner,
     mode: routerState.mode,
     firestore: {
-      role: 'primary',
+      role: cfg.primary === 'firestore' ? 'primary' : 'secondary',
       usingEmulator: Boolean(process.env.FIRESTORE_EMULATOR_HOST),
       circuitOpen: quota.open,
       circuitOpenUntil: quota.openUntil,
       lastError: quota.lastErrorMessage
     },
     mongodb: {
-      role: 'secondary',
+      role: cfg.primary === 'mongodb' ? 'primary' : 'secondary',
       isConfigured: mongo.isConfigured,
       isConnected: mongo.isConnected,
       targetDatabase: mongo.targetDatabase,
@@ -319,7 +393,9 @@ module.exports = {
   markReplicaVerified,
   setPendingOperationsCount,
   canFailoverToMongo,
+  canFailoverToFirestore,
   activateFailover,
+  activateFailoverToFirestore,
   handlePrimaryFailure,
   approveFailback,
   getActiveDb,

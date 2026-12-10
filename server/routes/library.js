@@ -72,7 +72,8 @@ const {
   resolveOperationalAlert,
   generateCsvReport
 } = require('../services/libraryAlertService');
-const { firestore } = require('../firebase');
+const { getRepositoryCollection } = require('../services/unifiedRepository');
+const { isQuotaExhaustedError } = require('../utils/firestoreQuota');
 
 const router = express.Router();
 
@@ -88,6 +89,13 @@ function handleError(res, err, fallbackMessage) {
       success: false,
       code: err.code || undefined,
       message: err.message
+    });
+  }
+  if (err && (err.unavailable || isQuotaExhaustedError(err))) {
+    return res.status(503).json({
+      success: false,
+      code: 'DATABASE_UNAVAILABLE',
+      message: 'Library service is temporarily unavailable due to database quota or connectivity. Please try again shortly.'
     });
   }
   console.error(fallbackMessage, err);
@@ -548,7 +556,7 @@ router.post('/admin/walk-in', requireAuth, allowRoles('admin', 'lab_manager'), a
 // GET /api/library/admin/sessions
 router.get('/admin/sessions', requireAuth, allowRoles('admin', 'lab_manager'), async (req, res) => {
   try {
-    const snap = await firestore.collection('library_bookings').get();
+    const snap = await getRepositoryCollection('library_bookings').get();
     const nowMs = Date.now();
     const sessions = snap.docs
       .map((d) => ({ id: d.id, ...d.data() }))
@@ -569,7 +577,7 @@ router.get('/admin/sessions', requireAuth, allowRoles('admin', 'lab_manager'), a
 // GET /api/library/admin/overstays
 router.get('/admin/overstays', requireAuth, allowRoles('admin', 'lab_manager'), async (req, res) => {
   try {
-    const snap = await firestore.collection('library_bookings').get();
+    const snap = await getRepositoryCollection('library_bookings').get();
     const nowMs = Date.now();
     const overstays = snap.docs
       .map((d) => ({ id: d.id, ...d.data() }))
@@ -588,7 +596,7 @@ router.get('/admin/overstays', requireAuth, allowRoles('admin', 'lab_manager'), 
 // GET /api/library/admin/no-shows
 router.get('/admin/no-shows', requireAuth, allowRoles('admin', 'lab_manager'), async (req, res) => {
   try {
-    const snap = await firestore.collection('library_bookings').where('status', '==', 'NO_SHOW').get();
+    const snap = await getRepositoryCollection('library_bookings').where('status', '==', 'NO_SHOW').get();
     const noShows = snap.docs
       .map((d) => ({ id: d.id, ...d.data() }))
       .sort((a, b) => new Date(b.noShowMarkedAt || b.updatedAt).getTime() - new Date(a.noShowMarkedAt || a.updatedAt).getTime());

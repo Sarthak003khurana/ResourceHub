@@ -6,7 +6,7 @@
 
 const crypto = require('crypto');
 const { firestore } = require('../firebase');
-const { getRepositoryCollection } = require('./unifiedRepository');
+const { getRepositoryCollection, runUnifiedTransaction } = require('./unifiedRepository');
 const {
   DEFAULT_LIBRARY_ID,
   BUCKET_MINUTES,
@@ -55,15 +55,18 @@ function makeHttpError(statusCode, message, code = null) {
   return err;
 }
 
-function sCols() {
+function sCols(tx = null) {
+  const opts = tx && tx._db
+    ? { forceDb: tx._db, session: tx._session || null }
+    : {};
   return {
-    config: getRepositoryCollection('library_config'),
-    bookings: getRepositoryCollection('library_bookings'),
-    slots: getRepositoryCollection('library_capacity_slots'),
-    occupancy: getRepositoryCollection('library_occupancy'),
-    attendance: getRepositoryCollection('library_attendance'),
-    logs: getRepositoryCollection('library_activity_logs'),
-    users: getRepositoryCollection('users')
+    config: getRepositoryCollection('library_config', opts),
+    bookings: getRepositoryCollection('library_bookings', opts),
+    slots: getRepositoryCollection('library_capacity_slots', opts),
+    occupancy: getRepositoryCollection('library_occupancy', opts),
+    attendance: getRepositoryCollection('library_attendance', opts),
+    logs: getRepositoryCollection('library_activity_logs', opts),
+    users: getRepositoryCollection('users', opts)
   };
 }
 
@@ -169,10 +172,10 @@ async function getSessionDetails(bookingId, actor, nowMs = Date.now()) {
  */
 async function extendLibraryBooking(bookingId, actor, { idempotencyKey = null, extensionMinutes: requestedExtMinutes = null } = {}, options = {}) {
   const nowMs = options.nowMs || Date.now();
-  const { config: configCol, bookings, slots, logs } = sCols();
   const isStaff = actor.role === 'admin' || actor.role === 'lab_manager';
 
-  const txResult = await firestore.runTransaction(async (transaction) => {
+  const txResult = await runUnifiedTransaction(async (transaction) => {
+    const { config: configCol, bookings, slots, logs } = sCols(transaction);
     const bookingRef = bookings.doc(bookingId);
     const bookingDoc = await transaction.get(bookingRef);
     if (!bookingDoc.exists) {
@@ -407,7 +410,8 @@ async function createWalkInBooking({ userId, email, durationMinutes, gateId = 'W
     throw makeHttpError(400, `Walk-in session must fit within operating hours (${config.openingTime} - ${config.closingTime} IST).`);
   }
 
-  const result = await firestore.runTransaction(async (transaction) => {
+  const result = await runUnifiedTransaction(async (transaction) => {
+    const { config: configCol, bookings, slots, occupancy, attendance, logs, users } = sCols(transaction);
     const libraryId = DEFAULT_LIBRARY_ID;
     const configDoc = await transaction.get(configCol.doc(libraryId));
     const liveConfig = configDoc.exists ? { ...DEFAULT_LIBRARY_CONFIG, ...configDoc.data() } : config;
@@ -553,7 +557,7 @@ async function reconcileCapacity(libraryId = DEFAULT_LIBRARY_ID, staffUser, { re
   }
 
   const { bookings, slots, occupancy, logs } = sCols();
-  const waitlistCol = firestore.collection('library_waitlist');
+  const waitlistCol = getRepositoryCollection('library_waitlist');
   const [occDoc, bookingsSnap, slotsSnap, wlSnap] = await Promise.all([
     occupancy.doc(libraryId).get(),
     bookings.get(),
@@ -627,23 +631,24 @@ async function reconcileCapacity(libraryId = DEFAULT_LIBRARY_ID, staffUser, { re
 
   const nowIso = new Date().toISOString();
   if (applyFix && (occupancyDrift !== 0 || slotDrifts.length > 0)) {
-    await firestore.runTransaction(async (transaction) => {
+    await runUnifiedTransaction(async (transaction) => {
+      const { occupancy: txOcc, slots: txSlots, logs: txLogs } = sCols(transaction);
       if (occupancyDrift !== 0) {
-        transaction.set(occupancy.doc(libraryId), {
+        transaction.set(txOcc.doc(libraryId), {
           libraryId,
           currentInsideCount: expectedInside,
           updatedAt: nowIso
         }, { merge: true });
       }
       for (const drift of slotDrifts) {
-        transaction.set(slots.doc(drift.slotId), {
+        transaction.set(txSlots.doc(drift.slotId), {
           reservedCount: drift.expected.reservedCount,
           occupiedCount: drift.expected.occupiedCount,
           updatedAt: nowIso
         }, { merge: true });
       }
       const logId = crypto.randomUUID();
-      transaction.set(logs.doc(logId), {
+      transaction.set(txLogs.doc(logId), {
         id: logId,
         libraryId,
         bookingId: null,
@@ -688,8 +693,8 @@ async function reconcileCapacity(libraryId = DEFAULT_LIBRARY_ID, staffUser, { re
 // ============================================
 
 registerJobHandler(JOB_TYPES.NO_SHOW_CHECK, async (job, nowMs) => {
-  const { config: configCol, bookings, slots, logs } = sCols();
-  const outcome = await firestore.runTransaction(async (transaction) => {
+  const outcome = await runUnifiedTransaction(async (transaction) => {
+    const { config: configCol, bookings, slots, logs } = sCols(transaction);
     const bRef = bookings.doc(job.bookingId);
     const bDoc = await transaction.get(bRef);
     if (!bDoc.exists) return { cancelled: true };
@@ -762,7 +767,8 @@ registerJobHandler(JOB_TYPES.NO_SHOW_CHECK, async (job, nowMs) => {
 
 async function handleReminderJob(job, eventType, nowMs) {
   const { bookings } = sCols();
-  const txResult = await firestore.runTransaction(async (transaction) => {
+  const txResult = await runUnifiedTransaction(async (transaction) => {
+    const { bookings } = sCols(transaction);
     const bDoc = await transaction.get(bookings.doc(job.bookingId));
     if (!bDoc.exists) return { cancelled: true };
     const booking = { id: bDoc.id, ...bDoc.data() };
@@ -790,8 +796,8 @@ registerJobHandler(JOB_TYPES.SESSION_ENDING_5_MIN, (job, nowMs) =>
 );
 
 registerJobHandler(JOB_TYPES.SESSION_END, async (job, nowMs) => {
-  const { bookings, logs } = sCols();
-  const txResult = await firestore.runTransaction(async (transaction) => {
+  const txResult = await runUnifiedTransaction(async (transaction) => {
+    const { bookings, logs } = sCols(transaction);
     const bRef = bookings.doc(job.bookingId);
     const bDoc = await transaction.get(bRef);
     if (!bDoc.exists) return { cancelled: true };
@@ -845,8 +851,8 @@ registerJobHandler(JOB_TYPES.SESSION_END, async (job, nowMs) => {
 });
 
 registerJobHandler(JOB_TYPES.OVERSTAY_CHECK, async (job, nowMs) => {
-  const { config: configCol, bookings, logs } = sCols();
-  const txResult = await firestore.runTransaction(async (transaction) => {
+  const txResult = await runUnifiedTransaction(async (transaction) => {
+    const { config: configCol, bookings, logs } = sCols(transaction);
     const bRef = bookings.doc(job.bookingId);
     const bDoc = await transaction.get(bRef);
     if (!bDoc.exists) return { cancelled: true };

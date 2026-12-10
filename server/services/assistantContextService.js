@@ -4,7 +4,7 @@
 // Does NOT invoke Gemini or expose unrestricted DB access.
 // ============================================
 
-const { firestore } = require('../firebase');
+const { getRepositoryCollection } = require('./unifiedRepository');
 const { DEFAULT_LIBRARY_ID, getUserBookings } = require('./libraryService');
 const { getLiveOccupancySnapshot, getAvailabilityTimeline } = require('./libraryRealtimeService');
 const { getRecommendedQuietTimes } = require('./libraryAnalyticsService');
@@ -33,10 +33,10 @@ async function getPersonalContext(user) {
 
   const [libraryBookings, attendanceSnap, reservationsSnap, finesSnap, waitlistSnap] = await Promise.all([
     getUserBookings(user.id),
-    firestore.collection('library_attendance').where('userId', '==', user.id).get(),
-    firestore.collection('reservations').where('userId', '==', user.id).get(),
-    firestore.collection('fines').where('userId', '==', user.id).get(),
-    firestore.collection('waitlist').where('userId', '==', user.id).get()
+    getRepositoryCollection('library_attendance').where('userId', '==', user.id).get(),
+    getRepositoryCollection('reservations').where('userId', '==', user.id).get(),
+    getRepositoryCollection('fines').where('userId', '==', user.id).get(),
+    getRepositoryCollection('waitlist').where('userId', '==', user.id).get()
   ]);
 
   const bookingsArr = Array.isArray(libraryBookings) ? libraryBookings : (libraryBookings?.bookings || []);
@@ -51,7 +51,7 @@ async function getPersonalContext(user) {
 }
 
 async function getCatalogAvailabilitySummary({ query = '', type = null, limit = 20 } = {}) {
-  const snap = await firestore.collection('items').get();
+  const snap = await getRepositoryCollection('items').get();
   const q = String(query || '').trim().toLowerCase();
   const cleanLimit = Math.min(50, Math.max(1, Number(limit || 20)));
 

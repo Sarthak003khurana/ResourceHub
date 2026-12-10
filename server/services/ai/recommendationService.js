@@ -3,7 +3,7 @@
 // & Deterministic Personalized Book Recommendations
 // ============================================
 
-const { firestore } = require('../../firebase');
+const { getRepositoryCollection } = require('../unifiedRepository');
 
 const STOP_WORDS = new Set([
   'find', 'show', 'me', 'a', 'an', 'the', 'for', 'about', 'on', 'in', 'of', 'to', 'with',
@@ -51,7 +51,7 @@ function projectBook(item) {
 }
 
 async function searchCatalogBooks({ query = '', category = null, author = null, availableOnly = false, limit = 8 } = {}) {
-  const snap = await firestore.collection('items').get();
+  const snap = await getRepositoryCollection('items').get();
   const tokens = tokenizeQuery(query);
   const catFilter = category ? String(category).trim().toLowerCase() : null;
   const authFilter = author ? String(author).trim().toLowerCase() : null;
@@ -101,9 +101,9 @@ async function getPersonalizedBookRecommendations(
 ) {
   const maxResults = Math.min(10, Math.max(1, Number(limit || 6)));
   const [itemsSnap, resSnap] = await Promise.all([
-    firestore.collection('items').get(),
+    getRepositoryCollection('items').get(),
     personalizationEnabled && user?.id
-      ? firestore.collection('reservations').where('userId', '==', user.id).get()
+      ? getRepositoryCollection('reservations').where('userId', '==', user.id).get()
       : Promise.resolve({ docs: [] })
   ]);
 

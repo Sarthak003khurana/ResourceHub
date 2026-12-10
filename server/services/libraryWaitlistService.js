@@ -6,7 +6,7 @@
 
 const crypto = require('crypto');
 const { firestore } = require('../firebase');
-const { getRepositoryCollection } = require('./unifiedRepository');
+const { getRepositoryCollection, runUnifiedTransaction } = require('./unifiedRepository');
 const {
   DEFAULT_LIBRARY_ID,
   BUCKET_MS,
@@ -44,13 +44,16 @@ function makeHttpError(statusCode, message, code = null) {
   return err;
 }
 
-function wlCols() {
+function wlCols(tx = null) {
+  const opts = tx && tx._db
+    ? { forceDb: tx._db, session: tx._session || null }
+    : {};
   return {
-    config: getRepositoryCollection('library_config'),
-    waitlist: getRepositoryCollection(WAITLIST_COLLECTION),
-    bookings: getRepositoryCollection('library_bookings'),
-    slots: getRepositoryCollection('library_capacity_slots'),
-    logs: getRepositoryCollection('library_activity_logs')
+    config: getRepositoryCollection('library_config', opts),
+    waitlist: getRepositoryCollection(WAITLIST_COLLECTION, opts),
+    bookings: getRepositoryCollection('library_bookings', opts),
+    slots: getRepositoryCollection('library_capacity_slots', opts),
+    logs: getRepositoryCollection('library_activity_logs', opts)
   };
 }
 
@@ -179,8 +182,9 @@ async function processWaitlistOffersForInterval(libraryId, intervalStartMs, inte
     .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
   for (const candidate of candidates) {
-    const offered = await firestore.runTransaction(async (transaction) => {
-      const wlRef = waitlist.doc(candidate.id);
+    const offered = await runUnifiedTransaction(async (transaction) => {
+      const { waitlist: txWaitlist, slots: txSlots, logs: txLogs } = wlCols(transaction);
+      const wlRef = txWaitlist.doc(candidate.id);
       const freshDoc = await transaction.get(wlRef);
       if (!freshDoc.exists || freshDoc.data().status !== WAITLIST_STATUSES.WAITING) {
         return null;
@@ -263,7 +267,8 @@ async function acceptWaitlistOffer(waitlistId, user, options = {}) {
   const nowMs = options.nowMs || Date.now();
   const { config: configCol, waitlist, bookings, logs } = wlCols();
 
-  const result = await firestore.runTransaction(async (transaction) => {
+  const result = await runUnifiedTransaction(async (transaction) => {
+    const { config: configCol, waitlist, bookings, logs } = wlCols(transaction);
     const wlRef = waitlist.doc(waitlistId);
     const wlDoc = await transaction.get(wlRef);
     if (!wlDoc.exists) {
@@ -381,7 +386,8 @@ async function releaseWaitlistHold(waitlistId, actor, targetStatus, options = {}
   const { waitlist, slots } = wlCols();
   const isStaff = actor && (actor.role === 'admin' || actor.role === 'lab_manager');
 
-  const released = await firestore.runTransaction(async (transaction) => {
+  const released = await runUnifiedTransaction(async (transaction) => {
+    const { waitlist, slots } = wlCols(transaction);
     const wlRef = waitlist.doc(waitlistId);
     const wlDoc = await transaction.get(wlRef);
     if (!wlDoc.exists) {

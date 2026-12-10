@@ -1327,6 +1327,15 @@ async function commitImportedItems(created) {
   const FIRESTORE_BATCH_LIMIT = 450;
 
   async function commitFirestoreInChunks(docs) {
+    const { getActiveDb } = require('../services/databaseRouter');
+    const { getRepositoryCollection } = require('../services/unifiedRepository');
+    if (getActiveDb() === 'mongodb') {
+      const repoItems = getRepositoryCollection('items', { forceDb: 'mongodb' });
+      for (const item of docs) {
+        await repoItems.doc(item.id).set(item);
+      }
+      return;
+    }
     for (let i = 0; i < docs.length; i += FIRESTORE_BATCH_LIMIT) {
       const chunk = docs.slice(i, i + FIRESTORE_BATCH_LIMIT);
       const batch = firestore.batch();

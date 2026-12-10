@@ -232,13 +232,17 @@ async function recordMutation({
   version = 1,
   sourceDb = 'mongodb',
   targetDb = 'firestore',
-  journalModel = SyncJournal
+  journalModel = SyncJournal,
+  session = null
 } = {}) {
-  const existing = await journalModel.findOne({ opId });
+  const findQuery = journalModel.findOne({ opId });
+  const existing = session && typeof findQuery?.session === 'function'
+    ? await findQuery.session(session)
+    : await findQuery;
   if (existing) {
     return { recorded: false, duplicate: true, opId };
   }
-  const entry = await journalModel.create({
+  const entryDoc = {
     opId,
     collectionName,
     docId,
@@ -249,7 +253,11 @@ async function recordMutation({
     targetDb,
     status: 'PENDING',
     createdAtMs: Date.now()
-  });
+  };
+  const created = session
+    ? await journalModel.create([entryDoc], { session })
+    : await journalModel.create(entryDoc);
+  const entry = Array.isArray(created) ? created[0] : created;
   const pendingCount = await journalModel.countDocuments({ status: 'PENDING' });
   setPendingOperationsCount(pendingCount);
   return { recorded: true, duplicate: false, entry };
@@ -307,11 +315,31 @@ async function reconcilePendingToFirestore({
   return { replayed, conflicts, failed, remaining };
 }
 
+/**
+ * Quota-aware, non-throwing batch sync from MongoDB SyncJournal to secondary Firestore.
+ * Defers cleanly when Firestore quota circuit is open or Firestore returns RESOURCE_EXHAUSTED.
+ */
+async function syncPendingBatchSafe({ db = firestore, journalModel = SyncJournal, limit = 25 } = {}) {
+  if (isQuotaCircuitOpen()) {
+    return { deferred: true, reason: 'QUOTA_CIRCUIT_OPEN', replayed: 0, remaining: null };
+  }
+  try {
+    const result = await reconcilePendingToFirestore({ db, journalModel, limit });
+    return { deferred: false, ...result };
+  } catch (err) {
+    if (isQuotaExhaustedError(err)) {
+      return { deferred: true, reason: 'RESOURCE_EXHAUSTED', replayed: 0, error: err.message };
+    }
+    return { deferred: true, reason: 'SYNC_ERROR', replayed: 0, error: err.message };
+  }
+}
+
 module.exports = {
   SYNC_COLLECTIONS,
   normalizeFirestoreValue,
   computeDocTimestampMs,
   runInitialSyncFromFirestore,
   recordMutation,
-  reconcilePendingToFirestore
+  reconcilePendingToFirestore,
+  syncPendingBatchSafe
 };
