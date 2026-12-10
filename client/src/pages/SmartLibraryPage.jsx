@@ -420,8 +420,8 @@ export default function SmartLibraryPage() {
       <EmptyState
         icon="🏛️"
         title="Unable to Load Smart Library"
-        description={fetchError || 'Library configuration is currently unavailable.'}
-        actionLabel="Retry"
+        message={fetchError || 'Library configuration is currently unavailable.'}
+        actionText="Retry"
         onAction={fetchInitialData}
       />
     );
@@ -1035,7 +1035,7 @@ export default function SmartLibraryPage() {
             <EmptyState
               icon="⏳"
               title="No Library Waitlist Entries"
-              description="Join a waitlist when your desired library slot is at full capacity."
+              message="Join a waitlist when your desired library slot is at full capacity."
             />
           ) : (
             <div className="space-y-3">
@@ -1099,7 +1099,7 @@ export default function SmartLibraryPage() {
             <EmptyState
               icon="🪪"
               title="No Attendance Records Yet"
-              description="Verified gate check-in and check-out visits will appear here."
+              message="Verified gate check-in and check-out visits will appear here."
             />
           ) : (
             <div className="space-y-3">
@@ -1132,7 +1132,7 @@ export default function SmartLibraryPage() {
           <EmptyState
             icon="📅"
             title={activeTab === 'upcoming' ? 'No Upcoming Reservations' : 'No Past Reservations'}
-            description={
+            message={
               activeTab === 'upcoming'
                 ? 'Select a date, start time, and duration above to reserve a library spot.'
                 : 'Completed or cancelled library reservations will appear here.'
