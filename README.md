@@ -22,7 +22,7 @@
 **API Health:** [resourcehub-batr.onrender.com/api/health](https://resourcehub-batr.onrender.com/api/health) &nbsp;•&nbsp;
 **Architecture:** [ARCHITECTURE.md](ARCHITECTURE.md) &nbsp;•&nbsp;
 **Deployment:** [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) &nbsp;•&nbsp;
-**Jest Guide:** [docs/JEST_TESTING.md](docs/JEST_TESTING.md)
+**Jest Guide:** [docs/JEST_TESTING.md](docs/JEST_TESTING.md) &nbsp;|&nbsp; **Resource Management Guide:** [docs/RESOURCE_MANAGEMENT.md](docs/RESOURCE_MANAGEMENT.md)
 
 </div>
 
