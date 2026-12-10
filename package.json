@@ -33,7 +33,7 @@
     "mongoose": "^9.11.4",
     "multer": "^2.4.0",
     "nodemailer": "^9.0.5",
-    "resend": "^6.22.1"
+    "resend": "^6.42.0"
   },
   "devDependencies": {
     "@babel/core": "^8.1.5",
