@@ -326,8 +326,8 @@ export default function AdminLibraryPage() {
       <EmptyState
         icon="🎛️"
         title="Unable to Load Library Control"
-        description={fetchError}
-        actionLabel="Retry"
+        message={fetchError}
+        actionText="Retry"
         onAction={fetchData}
       />
     );
@@ -915,7 +915,7 @@ export default function AdminLibraryPage() {
           <EmptyState
             icon="📋"
             title="No Matching Reservations"
-            description="Adjust your filters or wait for patrons to create library reservations."
+            message="Adjust your filters or wait for patrons to create library reservations."
           />
         ) : (
           <div className="overflow-x-auto">
