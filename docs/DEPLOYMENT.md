@@ -79,11 +79,11 @@ In `NODE_ENV=production`, [server/server.js](../server/server.js) splits `CORS_O
 
 ---
 
-## 5. Background Scheduler & Free Hosting Sleep Limitations
+## 5. Background Scheduler, Monitoring & Free Hosting Sleep Limitations
 
 - ResourceHub's `librarySchedulerService` (entry `NO_SHOW` checks, session expiry, reminder scheduling, overstay call triggers) and `notificationDeliveryService` (outbox processing and SSE delivery) run **inside the Node.js backend process**.
-- **Free-tier sleeping limitation**: On free hosting tiers (such as Render Free Web Services) that spin down after inactivity, in-process timers pause while the container is asleep and active SSE connections disconnect. **Sleeping backend instances do not guarantee uninterrupted scheduled notifications or timely simulated overstay calls.**
-- An always-running backend instance (paid Render instance or equivalent always-on Node.js host) is required for reliable real-time reminder delivery and simulated overstay calls.
+- **Availability Monitoring (UptimeRobot):** External HTTP monitors (e.g., **UptimeRobot** polling `GET /api/health`) track API availability and cold-start incidents without mutating application databases.
+- **Free-tier sleeping limitation**: On free hosting tiers (such as Render Free Web Services) that spin down after inactivity, in-process timers pause while the container is asleep and active SSE connections disconnect. **Sleeping backend instances do not guarantee uninterrupted scheduled notifications or timely simulated overstay calls.** External health pings help surface outages but do not replace an always-running backend instance for continuous real-time scheduler execution.
 
 ---
 
@@ -102,6 +102,6 @@ The pre-deployment security audit (`npm audit --omit=dev`) verified **0 critical
 - [ ] `GET https://<backend-domain>/api/health` returns HTTP `200`.
 - [ ] Frontend loads cleanly at `https://<frontend-domain>` and direct route reloads (`/library`, `/admin/users`) succeed without 404.
 - [ ] Administrator login, student login, and Google Sign-In succeed with valid CORS headers.
-- [ ] `GET /api/admin/database/status` confirms Firestore primary connectivity and MongoDB secondary sync status.
+- [ ] `GET /api/admin/database/status` confirms MongoDB Atlas primary connectivity (`DB_PRIMARY=mongodb`) and quota-aware Firestore secondary sync state.
 - [ ] Creating a user or resending credentials dispatches via Brevo without HTTP 401 IP errors.
 - [ ] Smart Library seat reservation, QR gate pass check-in, SSE live notification delivery, and Gemini chatbot/analytics respond as expected.

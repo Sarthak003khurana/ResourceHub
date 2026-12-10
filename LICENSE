@@ -1,0 +1,71 @@
+PROPRIETARY SOFTWARE LICENSE — RESOURCEHUB 2.0
+ALL RIGHTS RESERVED
+
+Copyright (c) 2026 ResourceHub Contributors:
+  - Sarthak Khurana (@Sarthak003khurana)
+  - Sahilpreet Singh Sidhu
+  - Shivani Jindal
+
+COPYRIGHT OWNERSHIP NOTICE
+Formal individual versus joint copyright ownership allocation among the listed
+contributors is pending a signed written contributor agreement and any applicable
+institutional intellectual-property confirmation. Pending execution of such
+written agreement, all copyright and proprietary rights in ResourceHub 2.0 are
+strictly reserved jointly and severally by the contributors in their respective
+contributions.
+
+1. RESERVATION OF RIGHTS
+All rights are reserved. Except as expressly permitted in Section 3 or by prior
+written authorization signed by the copyright holder(s), no person or entity is
+granted any right or license—express, implied, by estoppel, or otherwise—to:
+  (a) copy, reproduce, duplicate, or mirror any part of this Software;
+  (b) modify, adapt, translate, reverse-engineer for commercial reuse, or create
+      derivative works based upon this Software;
+  (c) distribute, publish, rent, lease, lend, sell, sublicense, or transfer this
+      Software or any derivative work; or
+  (d) deploy, host, or operate this Software (in whole or in part) in any
+      production, commercial, internal organizational, or public SaaS environment.
+
+2. SCOPE OF PROPRIETARY ASSETS
+"Software" includes all original source code in the repository (`server/`,
+`client/`, `scripts/`, `jest/`, `test/`), custom user-interface components and
+shader configurations (including Three.js ColorBends compositions), AI assistant
+orchestration and analytics verification pipelines, original vector/raster brand
+assets (`docs/assets/`), architectural and technical documentation (`README.md`,
+`ARCHITECTURE.md`, `docs/`), database routing and migration logic, and custom
+Postman/configuration specifications—excluding only third-party open-source
+components identified in Section 4.
+
+3. PUBLIC REPOSITORY VISIBILITY, EVALUATION & GITHUB FORKS
+Public visibility of this repository on GitHub allows visitors to read source
+code for academic evaluation, faculty assessment, recruitment review, and
+technical portfolio inspection, and allows platform-native viewing and forking
+solely as permitted by GitHub's Terms of Service. Neither public visibility nor
+creating a GitHub fork transfers copyright or grants any license to run, host,
+modify, redistribute, or reuse any portion of this Software outside authorized
+evaluation review without prior written consent from the copyright holder(s).
+
+4. THIRD-PARTY OPEN-SOURCE COMPONENTS
+This Software incorporates third-party open-source packages (installed via npm
+and listed in `package.json` and `client/package.json`). Each third-party package
+remains governed exclusively by its respective open-source license, as summarized
+in `THIRD_PARTY_NOTICES.md`. Nothing in this License restricts rights granted to
+you under those third-party open-source licenses with respect to those underlying
+libraries alone.
+
+5. TRADEMARKS AND BRANDING
+"ResourceHub", "ResourceHub 2.0", and associated banners, emblems, and visual
+brand marks are proprietary project identifiers. Permission to inspect the
+repository does not grant permission to use these marks to endorse derived or
+unrelated products.
+
+6. DISCLAIMER OF WARRANTY AND LIMITATION OF LIABILITY
+THIS SOFTWARE AND ACCOMPANYING DOCUMENTATION ARE PROVIDED "AS IS", WITHOUT
+WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE, NON-INFRINGEMENT,
+UPTIME, OR ACCURACY. IN NO EVENT SHALL THE COPYRIGHT HOLDER(S), CONTRIBUTORS, OR
+AFFILIATED INSTITUTIONAL EVALUATORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES, LOSS OF USE, DATA, OR PROFITS, OR BUSINESS
+INTERRUPTION) ARISING IN ANY WAY OUT OF THE USE OF OR INABILITY TO USE THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGES.

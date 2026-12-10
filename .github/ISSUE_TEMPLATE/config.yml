@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a Security Vulnerability (Private)
+    url: https://github.com/Sarthak003khurana/ResourceHub/security/advisories/new
+    about: Do not disclose vulnerabilities publicly. Report security flaws privately here.
+  - name: Documentation Portal & Troubleshooting
+    url: https://github.com/Sarthak003khurana/ResourceHub/blob/resourcehub-v2.0/docs/TROUBLESHOOTING.md
+    about: Check setup, emulator, database failover, and runtime troubleshooting guides first.
+  - name: Support & Academic Evaluation Guide
+    url: https://github.com/Sarthak003khurana/ResourceHub/blob/resourcehub-v2.0/SUPPORT.md
+    about: How to run tests, import Postman collections, and contact maintainers cleanly.

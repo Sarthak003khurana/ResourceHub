@@ -1,12 +1,12 @@
 <svg width="1200" height="320" viewBox="0 0 1200 320" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ResourceHub 2.0 — AI-Powered Library and Resource Management System">
   <defs>
     <linearGradient id="bgGrad" x1="0" y1="0" x2="1200" y2="320" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#060611"/>
-      <stop offset="50%" stop-color="#0E0922"/>
+      <stop offset="0%" stop-color="#05060F"/>
+      <stop offset="50%" stop-color="#0E0A24"/>
       <stop offset="100%" stop-color="#050814"/>
     </linearGradient>
-    <radialGradient id="purpleOrb" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(260 110) rotate(25) scale(360 220)">
-      <stop offset="0%" stop-color="#7C3AED" stop-opacity="0.45"/>
+    <radialGradient id="purpleOrb" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(260 110) rotate(25) scale(380 230)">
+      <stop offset="0%" stop-color="#7C3AED" stop-opacity="0.46"/>
       <stop offset="60%" stop-color="#A855F7" stop-opacity="0.14"/>
       <stop offset="100%" stop-color="#7C3AED" stop-opacity="0"/>
     </radialGradient>
@@ -16,7 +16,7 @@
       <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
     </radialGradient>
     <linearGradient id="titleGrad" x1="160" y1="90" x2="880" y2="170" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#F5F3FF"/>
+      <stop offset="0%" stop-color="#F8FAFC"/>
       <stop offset="48%" stop-color="#C4B5FD"/>
       <stop offset="100%" stop-color="#38BDF8"/>
     </linearGradient>
@@ -32,23 +32,23 @@
     </pattern>
   </defs>
 
-  <!-- Base & Grid -->
+  <!-- Base & Subtle Coordinate Grid -->
   <rect width="1200" height="320" rx="20" fill="url(#bgGrad)"/>
   <rect width="1200" height="320" rx="20" fill="url(#grid)"/>
   <rect width="1200" height="320" rx="20" fill="url(#purpleOrb)"/>
   <rect width="1200" height="320" rx="20" fill="url(#blueOrb)"/>
-  <rect x="1" y="1" width="1198" height="318" rx="19" stroke="#8B5CF6" stroke-opacity="0.32" stroke-width="1.5"/>
+  <rect x="1" y="1" width="1198" height="318" rx="19" stroke="#8B5CF6" stroke-opacity="0.34" stroke-width="1.5"/>
 
   <!-- Top Accent Beam -->
   <rect x="120" y="34" width="960" height="2" rx="1" fill="url(#accentLine)"/>
 
-  <!-- Status Pill -->
-  <rect x="470" y="54" width="260" height="28" rx="14" fill="#1E1B4B" fill-opacity="0.85" stroke="#A855F7" stroke-opacity="0.5"/>
-  <circle cx="490" cy="68" r="4" fill="#38BDF8">
+  <!-- Version Pill -->
+  <rect x="462" y="54" width="276" height="28" rx="14" fill="#17133B" fill-opacity="0.9" stroke="#A855F7" stroke-opacity="0.5"/>
+  <circle cx="484" cy="68" r="4" fill="#10B981">
     <animate attributeName="opacity" values="1;0.35;1" dur="2.2s" repeatCount="indefinite"/>
   </circle>
   <text x="606" y="72" text-anchor="middle" fill="#E9D5FF" font-family="Segoe UI, Inter, system-ui, -apple-system, sans-serif" font-size="11.5" font-weight="600" letter-spacing="1.6">
-    PRODUCTION READY • V2.0
+    RESOURCEHUB 2.0 • ENTERPRISE EDITION
   </text>
 
   <!-- Main Title -->
@@ -57,30 +57,30 @@
   </text>
 
   <!-- Subtitle -->
-  <text x="600" y="182" text-anchor="middle" fill="#CBD5E1" font-family="Segoe UI, Inter, system-ui, -apple-system, sans-serif" font-size="20" font-weight="500" letter-spacing="0.4">
-    AI-Powered Library &amp; Resource Management System
+  <text x="600" y="182" text-anchor="middle" fill="#E2E8F0" font-family="Segoe UI, Inter, system-ui, -apple-system, sans-serif" font-size="20" font-weight="500" letter-spacing="0.4">
+    AI-Powered Smart Library &amp; Academic Resource Platform
   </text>
 
   <!-- Tagline -->
   <text x="600" y="216" text-anchor="middle" fill="#94A3B8" font-family="Segoe UI, Inter, system-ui, -apple-system, sans-serif" font-size="14" font-weight="400">
-    Beyond Traditional Libraries — Intelligent Reservations, Connected Resources and Automated Campus Operations.
+    Interval Seat Reservations • Atomic Circulation • Gemini AI &amp; Analytics • MongoDB Primary + Firestore Sync
   </text>
 
-  <!-- Bottom Feature Pills -->
+  <!-- Feature Pills -->
   <g font-family="Segoe UI, Inter, system-ui, -apple-system, sans-serif" font-size="11.5" font-weight="600">
-    <rect x="178" y="248" width="146" height="28" rx="8" fill="#13102B" stroke="#7C3AED" stroke-opacity="0.45"/>
-    <text x="251" y="266" text-anchor="middle" fill="#C4B5FD">2,500-Seat Smart Library</text>
+    <rect x="138" y="248" width="166" height="28" rx="8" fill="#120F2B" stroke="#7C3AED" stroke-opacity="0.45"/>
+    <text x="221" y="266" text-anchor="middle" fill="#C4B5FD">2,500-Seat Smart Library</text>
 
-    <rect x="338" y="248" width="166" height="28" rx="8" fill="#13102B" stroke="#A855F7" stroke-opacity="0.45"/>
-    <text x="421" y="266" text-anchor="middle" fill="#E9D5FF">Gemini AI &amp; Analytics</text>
+    <rect x="318" y="248" width="166" height="28" rx="8" fill="#120F2B" stroke="#A855F7" stroke-opacity="0.45"/>
+    <text x="401" y="266" text-anchor="middle" fill="#E9D5FF">Gemini AI &amp; Analytics</text>
 
-    <rect x="518" y="248" width="164" height="28" rx="8" fill="#13102B" stroke="#38BDF8" stroke-opacity="0.45"/>
-    <text x="600" y="266" text-anchor="middle" fill="#BAE6FD">QR • Barcode • RFID</text>
+    <rect x="498" y="248" width="164" height="28" rx="8" fill="#120F2B" stroke="#38BDF8" stroke-opacity="0.45"/>
+    <text x="580" y="266" text-anchor="middle" fill="#BAE6FD">QR • Code 128 • RFID</text>
 
-    <rect x="696" y="248" width="156" height="28" rx="8" fill="#13102B" stroke="#D946EF" stroke-opacity="0.45"/>
-    <text x="774" y="266" text-anchor="middle" fill="#F5D0FE">SSE &amp; Simulated Calls</text>
+    <rect x="676" y="248" width="164" height="28" rx="8" fill="#120F2B" stroke="#D946EF" stroke-opacity="0.45"/>
+    <text x="758" y="266" text-anchor="middle" fill="#F5D0FE">SSE &amp; Simulated Calls</text>
 
-    <rect x="866" y="248" width="156" height="28" rx="8" fill="#13102B" stroke="#38BDF8" stroke-opacity="0.45"/>
-    <text x="944" y="266" text-anchor="middle" fill="#BAE6FD">Firestore + MongoDB</text>
+    <rect x="854" y="248" width="208" height="28" rx="8" fill="#120F2B" stroke="#10B981" stroke-opacity="0.45"/>
+    <text x="958" y="266" text-anchor="middle" fill="#A7F3D0">MongoDB Primary + Sync</text>
   </g>
 </svg>

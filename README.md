@@ -1,28 +1,33 @@
 <div align="center">
 
-<img src="docs/assets/resourcehub-hero.svg" alt="ResourceHub 2.0 — AI-Powered Library & Resource Management System" width="100%" />
+<img src="docs/assets/resourcehub-hero.svg" alt="ResourceHub 2.0 — AI-Powered Smart Library and Academic Resource Platform" width="100%" />
 
 <br />
 
 <a href="https://git.io/typing-svg">
-  <img src="https://readme-typing-svg.demolab.com?font=Inter&weight=600&size=18&duration=2800&pause=1000&color=A855F7&center=true&vCenter=true&width=760&lines=2%2C500-Seat+Smart+Library+%26+Interval+Capacity+Engine;Google+Gemini+AI+Assistant+%26+Verified+Analytics;QR+%E2%80%A2+Code+128+Barcode+%E2%80%A2+RFID+Gate+Verification;Firestore+Primary+%2B+MongoDB+Atlas+Controlled+Failover;184%2F184+Automated+Tests+Passing+%E2%80%A2+0+Critical+Vulnerabilities" alt="ResourceHub 2.0 Capabilities" />
+  <img src="https://readme-typing-svg.demolab.com?font=Inter&weight=600&size=18&duration=2800&pause=1000&color=A855F7&center=true&vCenter=true&width=820&lines=2%2C500-Seat+Smart+Library+%26+Interval+Capacity+Engine;MongoDB+Atlas+Primary+%2B+Quota-Aware+Firestore+Sync;Google+Gemini+AI+Assistant+%26+Verified+Analytics;QR+%E2%80%A2+Code+128+Barcode+%E2%80%A2+RFID+Gate+Verification;Real-Time+SSE+Alerts+%26+Simulated+Overstay+Calls" alt="ResourceHub 2.0 Capabilities" />
 </a>
 
 <br />
 
-[![Live Frontend](https://img.shields.io/badge/Live_App-Vercel-000000?style=for-the-badge&logo=vercel&logoColor=38BDF8)](https://resourcehub-sarthak.vercel.app)
-[![Live API](https://img.shields.io/badge/Backend_API-Render-46E3B7?style=for-the-badge&logo=render&logoColor=000000)](https://resourcehub-batr.onrender.com/api/health)
-[![GitHub Branch](https://img.shields.io/badge/Branch-resourcehub--v2.0-6D28D9?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Sarthak003khurana/ResourceHub/tree/resourcehub-v2.0)
-[![Tests](https://img.shields.io/badge/Tests-184%2F184_Passing-10B981?style=for-the-badge&logo=jest&logoColor=white)](#6-testing-and-quality-assurance)
-[![Security](https://img.shields.io/badge/Critical_Vulns-0-38BDF8?style=for-the-badge&logo=shield&logoColor=000000)](#6-testing-and-quality-assurance)
+[![Live App](https://img.shields.io/badge/Live_App-Vercel-000000?style=for-the-badge&logo=vercel&logoColor=38BDF8)](https://resourcehub-sarthak.vercel.app)
+[![Backend API](https://img.shields.io/badge/API_Health-Render-46E3B7?style=for-the-badge&logo=render&logoColor=000000)](https://resourcehub-batr.onrender.com/api/health)
+[![CI Workflow](https://github.com/Sarthak003khurana/ResourceHub/actions/workflows/ci.yml/badge.svg?branch=resourcehub-v2.0)](https://github.com/Sarthak003khurana/ResourceHub/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/Sarthak003khurana/ResourceHub/actions/workflows/codeql.yml/badge.svg?branch=resourcehub-v2.0)](https://github.com/Sarthak003khurana/ResourceHub/actions/workflows/codeql.yml)
+[![Proprietary License](https://img.shields.io/badge/License-Proprietary_All_Rights_Reserved-7C3AED?style=for-the-badge)](LICENSE)
 
 <br />
 
-**Live Website:** [resourcehub-sarthak.vercel.app](https://resourcehub-sarthak.vercel.app) &nbsp;•&nbsp;
-**API Health:** [resourcehub-batr.onrender.com/api/health](https://resourcehub-batr.onrender.com/api/health) &nbsp;•&nbsp;
-**Architecture:** [ARCHITECTURE.md](ARCHITECTURE.md) &nbsp;•&nbsp;
-**Deployment:** [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) &nbsp;•&nbsp;
-**Jest Guide:** [docs/JEST_TESTING.md](docs/JEST_TESTING.md) &nbsp;|&nbsp; **Resource Management Guide:** [docs/RESOURCE_MANAGEMENT.md](docs/RESOURCE_MANAGEMENT.md)
+[Overview](#1-product-overview) &nbsp;•&nbsp;
+[Features](#2-platform-capabilities-18-modules) &nbsp;•&nbsp;
+[Architecture](#4-system-architecture-and-lifecycles) &nbsp;•&nbsp;
+[Tech Stack](#5-technology-stack) &nbsp;•&nbsp;
+[Quick Start](#6-getting-started) &nbsp;•&nbsp;
+[API Reference](#7-rest--sse-api-overview) &nbsp;•&nbsp;
+[Testing](#8-automated-testing--quality-assurance) &nbsp;•&nbsp;
+[Deployment](#9-deployment--monitoring) &nbsp;•&nbsp;
+[Docs Hub](docs/README.md) &nbsp;•&nbsp;
+[Security](SECURITY.md)
 
 </div>
 
@@ -30,100 +35,77 @@
 
 ## Table of Contents
 
-- [1. Project Overview](#1-project-overview)
-- [2. Feature Showcase](#2-feature-showcase)
-- [3. Technology Stack](#3-technology-stack)
+- [1. Product Overview](#1-product-overview)
+- [2. Platform Capabilities (18 Modules)](#2-platform-capabilities-18-modules)
+- [3. Architecture Preview & Screenshot Capture Plan](#3-architecture-preview--screenshot-capture-plan)
 - [4. System Architecture and Lifecycles](#4-system-architecture-and-lifecycles)
-- [5. Application Screenshot Gallery](#5-application-screenshot-gallery)
-- [6. Testing and Quality Assurance](#6-testing-and-quality-assurance)
-- [7. API Documentation](#7-api-documentation)
-- [8. Installation and Local Setup](#8-installation-and-local-setup)
-- [9. Deployment Architecture](#9-deployment-architecture)
-- [10. Project Documentation](#10-project-documentation)
-- [11. Team and Module Responsibilities](#11-team-and-module-responsibilities)
-- [12. Future Roadmap](#12-future-roadmap)
+- [5. Technology Stack](#5-technology-stack)
+- [6. Getting Started](#6-getting-started)
+- [7. REST & SSE API Overview](#7-rest--sse-api-overview)
+- [8. Automated Testing & Quality Assurance](#8-automated-testing--quality-assurance)
+- [9. Deployment & Monitoring](#9-deployment--monitoring)
+- [10. Repository Structure & Documentation](#10-repository-structure--documentation)
+- [11. Product Roadmap](#11-product-roadmap)
+- [12. Governance, Contributors & License](#12-governance-contributors--license)
 
 ---
 
-## 1. Project Overview
+## 1. Product Overview
 
-Traditional academic libraries and university laboratories rely on fragmented registers, disconnected catalog software, and manual spreadsheets. That separation creates recurring operational bottlenecks: double-booked laboratory equipment, oversubscribed book copies, unverified seat occupancy, delayed overdue follow-ups, and static reports that offer counts without actionable analysis.
+Academic libraries and university laboratories traditionally rely on disconnected desktop catalogs, manual attendance sheets, and ad-hoc booking logs. That fragmentation leads to double-booked laboratory instruments, inaccurate physical library occupancy, oversubscribed book copies, missed overdue returns, and static reporting without intelligent demand insight.
 
-**ResourceHub 2.0** addresses these challenges as an integrated, production-engineered academic resource management platform combining:
+**ResourceHub 2.0** solves these operational challenges through a unified, full-stack academic resource management platform combining:
 
-- **Smart Library Seat Management** (2,500-seat capacity engine, interval reservations, QR/Barcode/RFID gate passes, live attendance, and overstay detection).
-- **Unified Book & Lab Equipment Circulation** (multi-copy book inventory, 14-day single-unit equipment timeline scheduling, weighted waitlist, and automated fine calculations).
-- **Google Gemini AI Integration** (natural-language reservation assistant with two-step confirmation, plus AI-powered administrative analytics verified deterministically against database records).
-- **Real-Time Automation** (Server-Sent Events for live UI updates, browser-based simulated overstay calls with Web Speech API voice alerts, and Brevo transactional email delivery).
-- **Dual-Database Resilience** (Google Cloud Firestore as the primary database with MongoDB Atlas replication, a synchronization journal, and controlled failover).
+- **High-Concurrency Smart Library Operations:** 2,500-seat half-hour interval capacity engine, walk-ins, priority capacity waitlists, signed digital passes (`QR` / `Code 128` / registered `RFID` cards), dual-gate **Viva Mode** rapid testing controls, and automated `NO_SHOW` / overstay lifecycles.
+- **Book & Lab Equipment Circulation:** Atomic multi-copy book stock management, Open Library ISBN metadata lookup, bulk CSV/JSON imports, staff copy-barcode circulation desk, 14-day single-unit equipment collision detection, weighted waitlist queueing, and automated condition/overdue fine ledgers.
+- **Verified Google Gemini AI:** Natural-language assistant (`@google/genai`) with two-step explicit reservation confirmation plus AI-powered administrative analytics whose numeric claims are deterministically verified against database aggregates.
+- **Real-Time SSE & Automated Engagement:** Authenticated Server-Sent Events (`/api/notifications/stream`) push instant alerts, permission updates (`USER_PERMISSIONS_UPDATED`), and **browser-based simulated incoming overstay voice calls** (Web Audio ringtone + Web Speech API), complemented by Brevo transactional emails.
+- **MongoDB-Primary Dual-Database Resilience:** Authoritative **MongoDB Atlas (`resourcehub`)** primary storage backed by Mongoose ACID transactions and `SyncJournal` quota-aware replication to **Google Cloud Firestore (`resourcehub-9ebef`)**, alongside **Firebase Authentication** for Google Sign-In.
 
 ---
 
-## 2. Feature Showcase
+## 2. Platform Capabilities (18 Modules)
 
 <table>
   <tr>
     <td width="50%" valign="top">
 
-### Smart Library
-- **2,500-Seat Capacity Engine**: Interval-based seat availability tracking with atomic reservation creation.
-- **Time-Based Reservations**: Configurable booking windows, cancellation, and session extensions.
-- **Digital Entry & Exit Passes**: Purpose-bound signed QR credentials (`PASS_SIGNING_SECRET` / derived `JWT_SECRET`), Code 128 barcodes, and RFID verification.
-- **Gate & Session Lifecycle**: Staff Gate Scanner check-in/checkout, attendance tracking, waitlist management, and automated `NO_SHOW` / overstay detection.
-- **Viva Mode (Rapid Testing)**: Dual-gate short-duration mode (`0`-minute advance booking, 1–10 minute sessions) controlled by Global Admin toggle + per-student permission.
+### Smart Library & Gate Access
+1. **2,500-Seat Interval Capacity Engine:** Half-hour occupancy slot accounting preventing oversubscription under concurrent load.
+2. **Seat Reservations, Walk-Ins & Extensions:** Real-time hourly availability timeline, instant walk-in issuance, and atomic session extensions.
+3. **Signed Digital Gate Passes:** Purpose-bound signed QR credentials (`QR_TOKEN_SECRET`), Code 128 barcodes, and self-refresh passes.
+4. **Staff Gate Scanner (`/admin/library/scanner`):** Camera QR/barcode check-in and checkout with domain-isolated error handling that keeps staff sessions signed in on bad scans.
+5. **RFID Card Workflow:** Server-side smart card registration, revocation, check-in lookup, and configurable development simulator (`ALLOW_RFID_SIMULATOR`). *(Physical turnstile hardware is unimplemented.)*
+6. **Viva Mode (Dual-Gate Rapid Testing):** Combines a Global Admin switch with per-user `vivaModeAccess` synced live over SSE, enabling 0-min advance `Book Now` / `1–10` minute sessions without affecting normal students.
 
     </td>
     <td width="50%" valign="top">
 
-### Artificial Intelligence
-- **Gemini AI Chatbot**: `@google/genai` function-calling orchestrator supporting natural-language search, policy checks (Normal vs. Viva Mode), and seat reservations.
-- **Two-Step Confirmation**: AI-proposed reservations and extensions require explicit user confirmation (`/api/assistant/actions/:id/confirm`) before execution.
-- **AI-Powered Analytics**: Analyzes catalog items, active loans, overdue penalties, fines collected, top borrowed resources, category utilization, and overdue trends.
-- **Seat Demand Analysis**: Evaluates historical non-Viva bookings and flags insufficient data (`< 5` genuine bookings) rather than fabricating forecasts.
-- **Authoritative Validation**: Numerical metrics in AI responses are verified deterministically against database totals with clean fallback on provider errors.
-
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-
-### Intelligent Automation
-- **Automated Session Reminders**: In-process scheduler (`librarySchedulerService`) schedules first/final expiry reminders, `NO_SHOW` transitions, and overstay checks.
-- **Simulated Voice Calls**: Overstay events pushed via SSE trigger an interactive browser incoming-call overlay with ringtone playback and Web Speech API announcements *(browser-based simulation, not PSTN telephony)*.
-- **Real-Time SSE Updates**: Authenticated Server-Sent Events (`/api/notifications/stream`) update seat occupancy, notifications, and live Viva permissions without page reloads.
-- **Brevo Transactional Email**: HTTPS API integration with HTML entity escaping, quota reservation, and secret redaction.
-- **Automated Fine Engine**: Calculates overdue fees and condition-degradation penalties on check-in.
-
-    </td>
-    <td width="50%" valign="top">
-
-### Resource Management
-- **Book Catalogue & Circulation**: Multi-copy inventory, Open Library ISBN autofill, bulk CSV/JSON import, CSV export, and staff barcode issue/return (`/api/circulation`).
-- **Equipment Reservations**: 14-day interactive timeline calendar for single-unit lab instruments with interval overlap protection (`HTTP 409`).
-- **Borrowing & Returning**: Atomic stock decrements and reliability score updates (`0–100`).
-- **Fine Management**: Student fine ledger and administrative settlement tracking.
-- **Announcements & Admin Controls**: Campus-wide announcements, user provisioning, database status inspection, and system configuration.
+### Resource Circulation, AI & Resilience
+7. **Book & Equipment Catalog (`/catalog`):** Dynamic search/filter, Open Library ISBN autofill, bulk CSV/JSON upload, and formula-escaped CSV exports.
+8. **Barcode Issue & Return Desk (`/admin/circulation`):** Multi-copy barcode issuance, return condition rating (`1–10`), and patron status lookup.
+9. **14-Day Equipment Timeline & Fines:** Visual conflict-free single-unit instrument calendar plus overdue/damage penalty ledger (`UNPAID` / `PAID` internal settlement).
+10. **Weighted Priority Waitlist:** Transparent 4-factor scoring formula weighting system role (`faculty` vs `student`), reliability (`0–100`), urgency, and wait time.
+11. **Gemini AI Chatbot (`/assistant`):** Tool-calling orchestrator supporting search, policy evaluation, and two-step confirmed reservations (`/actions/:id/confirm`).
+12. **Verified Gemini Analytics (`/admin`):** AI-generated insights over catalog, active loans, penalties, category utilization, and historical seat demand (explicitly flagging `< 5` non-Viva bookings rather than fabricating demand).
 
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
 
-### Authentication & Security
-- **JWT & Session Revocation**: 7-day signed Bearer tokens validated against authoritative `tokenVersion` on protected routes.
-- **bcrypt Password Hashing**: Salted hashing (`bcryptjs`) with forced first-login reset for temporary passwords.
-- **Google Sign-In**: Firebase Authentication popup exchange verified server-side via Firebase Admin SDK.
-- **Role-Based Access Control**: Strict RBAC scopes for `student`, `faculty`, `lab_manager`, and `admin`.
-- **Hardening**: Express input validation, endpoint rate limiting (auth, scanner, chat, analytics), and CORS origin allowlisting in production.
+### Notifications, Auth & Security
+13. **Authenticated SSE & Outbox Worker:** Durable notification outbox (`notification_events`, `library_notification_events`) with deduplicated in-app alerts, AES-256-GCM device token storage, and instant SSE updates.
+14. **Simulated Overstay Voice Calls:** Overstay events trigger an interactive incoming-call modal in the browser with ringtone loop and Web Speech API prompts *(browser-side simulation, not PSTN carrier telephony)*.
+15. **Brevo Email & RBAC Lifecycle:** HTTPS Brevo adapter with HTML entity escaping, temporary password expiration (`mustChangePassword`), `tokenVersion` JWT revocation, Google Sign-In OAuth verification, and 4-role RBAC (`student`, `faculty`, `lab_manager`, `admin`).
 
     </td>
     <td width="50%" valign="top">
 
-### Database Reliability
-- **Primary Store (MongoDB Atlas)**: `resourcehub` database serves as the authoritative primary database (`DB_PRIMARY=mongodb`) using Mongoose ACID transactions (`session.withTransaction`), compound indexes, and atomic updates.
-- **Secondary Store (Firebase Firestore)**: Cloud Firestore (`resourcehub-9ebef`) serves as the quota-aware secondary database (`DB_SECONDARY=firestore`) while Firebase Authentication remains active for Google Sign-In.
-- **Quota-Aware Synchronization**: `unifiedRepository.js` and `syncService.js` maintain exclusive write ownership, record mutations in `SyncJournal`, and defer secondary batch sync (`syncPendingBatchSafe`) via circuit-breaker backoff on `RESOURCE_EXHAUSTED` instead of synchronously writing every mutation to Firestore.
-- **Controlled Failover**: Failover from MongoDB to Firestore is only permitted when replica freshness, zero pending journal operations, and open Firestore quota are verified (`MODES.BLOCKED` prevents split-brain or stale failover).
+### Dual-Database Architecture & UI
+16. **MongoDB Atlas Primary (`DB_PRIMARY=mongodb`):** Exclusive write ownership using Mongoose ACID transactions (`session.withTransaction`), `MirrorDocument` collections, and `RouterState` persistence.
+17. **Quota-Aware Firestore Secondary (`SyncJournal`):** Differential batch replication (`36` synced collections) protected by a `RESOURCE_EXHAUSTED` quota circuit breaker and blocked unsafe failover (`MODES.BLOCKED`).
+18. **Dark-First Glassmorphism UI:** Synchronous Dark Mode initialization (`client/index.html`) eliminating Light Mode flash, light/dark toggle persistence, fixed sidebar layout, and Three.js `ColorBends` backdrop.
 
     </td>
   </tr>
@@ -131,55 +113,29 @@ Traditional academic libraries and university laboratories rely on fragmented re
 
 ---
 
-## 3. Technology Stack
+## 3. Architecture Preview & Screenshot Capture Plan
 
 <div align="center">
-
-![React](https://img.shields.io/badge/React-18.3.1-20232A?style=flat-square&logo=react&logoColor=61DAFB)
-![Vite](https://img.shields.io/badge/Vite-5.4.11-646CFF?style=flat-square&logo=vite&logoColor=white)
-![JavaScript](https://img.shields.io/badge/JavaScript-ES2023-F7DF1E?style=flat-square&logo=javascript&logoColor=black)
-![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3.4.17-38BDF8?style=flat-square&logo=tailwindcss&logoColor=white)
-![Three.js](https://img.shields.io/badge/Three.js-0.187.0-000000?style=flat-square&logo=threedotjs&logoColor=white)
-![Chart.js](https://img.shields.io/badge/Chart.js-4.4.7-FF6384?style=flat-square&logo=chartdotjs&logoColor=white)
-![Axios](https://img.shields.io/badge/Axios-1.7.9-5A29E4?style=flat-square&logo=axios&logoColor=white)
-<br />
-![Node.js](https://img.shields.io/badge/Node.js-20.x_LTS-339933?style=flat-square&logo=nodedotjs&logoColor=white)
-![Express.js](https://img.shields.io/badge/Express.js-4.19.2-000000?style=flat-square&logo=express&logoColor=white)
-![Firebase](https://img.shields.io/badge/Firebase-Admin_13.5-FFCA28?style=flat-square&logo=firebase&logoColor=black)
-![MongoDB Atlas](https://img.shields.io/badge/MongoDB_Atlas-Cluster0-47A248?style=flat-square&logo=mongodb&logoColor=white)
-![Mongoose](https://img.shields.io/badge/Mongoose-9.11.4-880000?style=flat-square&logo=mongoose&logoColor=white)
-![Google Gemini](https://img.shields.io/badge/Google_Gemini-%40google%2Fgenai_3.7-4285F4?style=flat-square&logo=googlegemini&logoColor=white)
-![Brevo](https://img.shields.io/badge/Brevo-Transactional_API-0B996E?style=flat-square&logo=brevo&logoColor=white)
-<br />
-![JWT](https://img.shields.io/badge/JWT-9.0.2-000000?style=flat-square&logo=jsonwebtokens&logoColor=white)
-![Jest](https://img.shields.io/badge/Jest-30.5.2-C21325?style=flat-square&logo=jest&logoColor=white)
-![Testing Library](https://img.shields.io/badge/Testing_Library-16.3.3-E33332?style=flat-square&logo=testinglibrary&logoColor=white)
-![Postman](https://img.shields.io/badge/Postman-API_Collection-FF6C37?style=flat-square&logo=postman&logoColor=white)
-![GitHub](https://img.shields.io/badge/GitHub-ResourceHub-181717?style=flat-square&logo=github&logoColor=white)
-![Vercel](https://img.shields.io/badge/Vercel-Frontend_SPA-000000?style=flat-square&logo=vercel&logoColor=white)
-![Render](https://img.shields.io/badge/Render-Backend_Service-46E3B7?style=flat-square&logo=render&logoColor=black)
-
+  <img src="docs/assets/resourcehub-social-preview.svg" alt="ResourceHub 2.0 Architecture & Feature Overview Card" width="94%" />
 </div>
 
-<details>
-<summary><strong>View Verified Package Manifests (package.json &amp; client/package.json)</strong></summary>
+No unverified UI mockups are committed to the repository. Once capturing redacted screenshots from an isolated staging/demo session, place them under `docs/screenshots/` following [docs/screenshots/README.md](docs/screenshots/README.md):
 
-| Layer | Package | Manifest Range | Purpose |
-| :--- | :--- | :--- | :--- |
-| **Frontend** | `react` / `react-dom` | `^18.3.1` | Component UI & state management |
-| **Frontend** | `vite` | `^5.4.11` | Dev server & production bundler |
-| **Frontend** | `react-router-dom` | `^6.28.1` | Client-side SPA routing & guards |
-| **Frontend** | `tailwindcss` | `^3.4.17` | Dark-first utility styling & glassmorphism |
-| **Frontend** | `three` | `^0.187.0` | ColorBends WebGL shader background |
-| **Frontend** | `chart.js` | `^4.4.7` | Analytics bar, doughnut & line charts |
-| **Frontend** | `axios` | `^1.7.9` | HTTP client & Bearer interceptors |
-| **Frontend** | `@zxing/browser` / `qrcode` / `jsbarcode` | `^0.2.1` / `^1.5.4` / `^3.12.3` | Camera QR/barcode scanning & pass rendering |
-| **Backend** | `express` | `^4.19.2` | REST & SSE HTTP server |
-| **Backend** | `firebase-admin` / `firebase` | `^13.5.0` / `^12.17.1` | Firestore Admin SDK & Auth verification |
-| **Backend** | `mongoose` | `^9.11.4` | MongoDB Atlas secondary mirror & failover |
-| **Backend** | `@google/genai` | `^3.7.0` | Gemini chatbot tools & AI analytics |
-| **Backend** | `jsonwebtoken` / `bcryptjs` | `^9.0.2` / `^2.4.3` | Session JWTs & password hashing |
-| **Testing** | `jest` / `babel-jest` / `@testing-library/react` | `^30.5.2` / `^16.3.3` | UI & isolated backend auth tests |
+<details>
+<summary><strong>View 10-Screenshot Redacted Capture Checklist (docs/screenshots/README.md)</strong></summary>
+
+| # | Asset Path | Route / State | Description |
+| :-: | :--- | :--- | :--- |
+| 1 | `docs/screenshots/01-login-dark.png` | `/auth` | Dark glassmorphism Login card, `ColorBends` shader & Google Sign-In |
+| 2 | `docs/screenshots/02-student-dashboard.png` | `/` | Fixed sidebar, KPI summary & Dark Mode toggle |
+| 3 | `docs/screenshots/03-smart-library-normal.png` | `/library` | 2,500-seat live occupancy, hourly demand chart & interval booking |
+| 4 | `docs/screenshots/04-viva-mode-rapid-booking.png` | `/library` (Viva) | `VIVA ACTIVE` rapid controls (`Book Now`, `+1m`, `+2m`, `1–10m` durations) |
+| 5 | `docs/screenshots/05-digital-qr-gate-pass.png` | `/library` (Modal) | Signed QR gate pass, Code 128 barcode & entry countdown |
+| 6 | `docs/screenshots/06-simulated-overstay-call.png` | SSE Overlay | Simulated incoming browser call alert (`Answer` / `Extend` / `Dismiss`) |
+| 7 | `docs/screenshots/07-admin-gemini-analytics.png` | `/admin` | System Analytics KPI cards, top borrowed & category utilization charts |
+| 8 | `docs/screenshots/08-gemini-ai-chatbot.png` | `/assistant` | Multi-turn Gemini chat with two-step action confirm card |
+| 9 | `docs/screenshots/09-catalog-circulation.png` | `/catalog` & `/admin/circulation` | Catalog filtering, Open Library autofill & barcode issue/return |
+| 10 | `docs/screenshots/10-admin-controls-db.png` | `/admin/users` & `/admin/library` | Viva Mode access toggle, Global config & Database status panel |
 
 </details>
 
@@ -191,183 +147,153 @@ Traditional academic libraries and university laboratories rely on fragmented re
 
 ```mermaid
 flowchart LR
-    User["User (Student / Faculty / Staff / Admin)"] --> React["React 18 Frontend (Vite SPA on Vercel)"]
-    React -->|"HTTPS REST + SSE"| API["Express REST API (Node.js on Render)"]
-    API --> Auth["Authentication & RBAC Middleware (JWT + tokenVersion + Rate Limiter)"]
-    Auth --> Services["Service Layer (Library, Circulation, AI, Notifications, Analytics)"]
+    Users["Users (Student / Faculty / Staff / Admin)"] -->|"HTTPS Browser"| Client["React 18 + Vite SPA (Vercel)\nColorBends WebGL + Dark Theme"]
+    Client -->|"REST JSON (Bearer JWT)"| API["Express 4.19 API Server (Render / Node 20)\nCORS + Rate Limiters + RBAC"]
+    API --> SSE["Authenticated SSE Stream\n/api/notifications/stream"]
+    SSE -->|"Alerts, Permissions & Overstay Calls"| Client
 
-    Services --> Router["Database Router & Unified Repository (DB_PRIMARY=mongodb)"]
-    Router -->|"Primary Reads, Writes & ACID Sessions (NORMAL)"| Mongo["MongoDB Atlas - resourcehub (Primary Database)"]
-    Router -->|"Controlled Failover Only (DEGRADED_FIRESTORE)"| Firestore["Firebase Firestore (Quota-Aware Secondary)"]
-    Mongo -.->|"SyncJournal & Quota-Aware Batch Sync"| Firestore
-
-    Services -->|"Function Calling & Verified Analytics"| Gemini["Google Gemini API"]
-    Services -->|"Transactional Emails"| Brevo["Brevo Email API"]
-    Services --> Scheduler["Session Scheduler & Delivery Worker"]
-    Scheduler -->|"Real-Time Alerts & Overstay Calls"| SSE["SSE Notification Stream"]
-    SSE -->|"Live Push Events"| React
+    API --> Services["Domain Services\nLibrary • Circulation • Waitlist • Fines\nGemini AI • Scheduler • Outbox"]
+    Services --> Router["DatabaseRouter & UnifiedRepository\n(DB_PRIMARY=mongodb)"]
+    Router -->|"Primary Reads, Writes & ACID Sessions"| Mongo["MongoDB Atlas (resourcehub)\nPrimary Write Owner"]
+    Router -.->|"SyncJournal Batch Sync\n& Quota Circuit Breaker"| Firestore["Cloud Firestore (resourcehub-9ebef)\nQuota-Aware Secondary"]
+    Client -->|"Google OAuth Popup"| FirebaseAuth["Firebase Authentication\n(ID Token Issued → Verified by Backend)"]
+    Services -->|"Function Calling & Analytics"| Gemini["Google Gemini API (@google/genai)"]
+    Services -->|"HTTPS Transactional Email"| Brevo["Brevo Email API"]
 ```
 
-### 4.2 Smart Library Booking Lifecycle
+### 4.2 Database Ownership, SyncJournal & Controlled Failover Flow
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Reserved: Create Seat Reservation (Capacity Checked)
-    Reserved --> QRPassGenerated: Sign QR Pass + Schedule Reminders & NO_SHOW
-    QRPassGenerated --> CheckedIn: Gate Scanner Check-In (QR / Barcode / RFID)
-    QRPassGenerated --> Cancelled: User Cancellation (Capacity Restored)
-    QRPassGenerated --> NoShow: Entry Grace Elapsed Without Check-In
-
-    CheckedIn --> ActiveSession: Attendance Recorded + Live Occupancy Updated
-    ActiveSession --> RemindersSent: First & Final Expiry Reminders (SSE)
-    ActiveSession --> Extended: Session Extended (Reminders Rescheduled)
-    Extended --> ActiveSession
-    ActiveSession --> CheckedOut: Gate Checkout / Manual Checkout (Capacity Restored)
-    ActiveSession --> Overstay: Session Expired + Grace Elapsed
-
-    Overstay --> SimulatedCall: SSE Overstay Event + Browser Voice Call
-    SimulatedCall --> CheckedOut: Checkout or Extension Dismisses Call
-    CheckedOut --> [*]
-    Cancelled --> [*]
-    NoShow --> [*]
+    [*] --> NORMAL: DB_PRIMARY=mongodb (RouterState hydrated)
+    NORMAL --> NORMAL: Write to MongoDB ACID session + enqueue SyncJournal
+    NORMAL --> DEGRADED_FIRESTORE: MongoDB outage AND replicaVerified & pending=0 & quota open
+    NORMAL --> BLOCKED: MongoDB outage BUT stale replica OR pending > 0 OR quota closed
+    DEGRADED_FIRESTORE --> RECOVERY_REQUIRED: Atlas recovers while pending > 0
+    DEGRADED_FIRESTORE --> NORMAL: Pending=0 & conflicts=0 & manual /failback
+    RECOVERY_REQUIRED --> NORMAL: Incremental reconciliation complete & /failback approved
 ```
 
----
+### 4.3 Smart Library Booking & Gate Verification Lifecycle
 
-## 5. Application Screenshot Gallery
-
-No pre-captured UI screenshots are currently stored in the repository. Rather than using placeholder or fabricated mockups, the table below tracks the **8 required production screenshots** to capture and place under `docs/screenshots/` (with personal emails, tokens, and credentials masked):
-
-| # | Required Screenshot | Target Route | Planned Asset Path | Status |
-| :-: | :--- | :--- | :--- | :--- |
-| 1 | Dark Mode Dashboard with ColorBends Background | `/dashboard` | `docs/screenshots/01-dark-dashboard.png` | Pending Capture |
-| 2 | Student Smart Library (Seat Booking & Viva Mode) | `/library` | `docs/screenshots/02-smart-library.png` | Pending Capture |
-| 3 | Digital QR Gate Pass & Entry Countdown | `/library` (Pass Modal) | `docs/screenshots/03-digital-qr-pass.png` | Pending Capture |
-| 4 | Simulated Incoming Overstay Call Overlay | `/library` (SSE Overlay) | `docs/screenshots/04-simulated-call.png` | Pending Capture |
-| 5 | Gemini-Powered System Analytics Dashboard | `/admin` | `docs/screenshots/05-gemini-analytics.png` | Pending Capture |
-| 6 | ResourceHub AI Chatbot & Two-Step Confirmation | `/assistant` | `docs/screenshots/06-ai-chatbot.png` | Pending Capture |
-| 7 | Book & Equipment Management + Barcode Circulation | `/admin/items` & `/admin/circulation` | `docs/screenshots/07-resource-management.png` | Pending Capture |
-| 8 | Administrative Controls (Users, Viva Access & DB Status) | `/admin/users` & `/admin/library` | `docs/screenshots/08-admin-controls.png` | Pending Capture |
-
----
-
-## 6. Testing and Quality Assurance
-
-ResourceHub 2.0 maintains **184 unique automated tests** across Jest (frontend UI + isolated backend auth) and Node.js built-in test suites (`node --test`), verified without touching live production databases or sending external emails.
-
-| Test Suite | Command | Verified Result | Status |
-| :--- | :--- | :---: | :--- |
-| **Login Page Jest Suite** | `npm run test:login` | **5 / 5 passed** | Completed (included inside `test:jest`) |
-| **Backend Auth & RBAC Jest Suite** | `npm run test:jest` | **3 / 3 passed** | Completed (`8 / 8` total Jest) |
-| **Node.js Backend & Integration Suites** | `node --test --test-concurrency=1 test/*.test.js` | **176 / 176 passed** | Completed (across 39 suites) |
-| **Combined Unique Automated Tests** | — | **184 / 184 passed** | Verified (`176 + 8`, zero double-counting) |
-| **Smart Library Jest UI Suite** | — | Planned | Planned (covered via Node.js integration tests) |
-| **Book Management Jest UI Suite** | — | Planned | Planned (covered via Node.js integration tests) |
-
-### Running Automated Tests Locally
-
-```bash
-# 1. Run the 5 Login page Jest tests (verbose)
-npm run test:login
-
-# 2. Run all 8 Jest tests (Login UI + Backend Auth/RBAC)
-npm run test:jest
-
-# 3. Run all 176 Node.js backend & integration tests (isolated emulator env)
-FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 node --test --test-concurrency=1 test/*.test.js
+```mermaid
+stateDiagram-v2
+    [*] --> CONFIRMED: Atomic Slot Reservation + QR/Code 128 Pass Signed
+    CONFIRMED --> CHECKED_IN: Gate Scanner / RFID Check-In (Attendance Started)
+    CONFIRMED --> CANCELLED: User Cancellation (Slot Capacity Restored)
+    CONFIRMED --> NO_SHOW: Entry Grace Expired Without Check-In
+    CHECKED_IN --> CHECKED_IN: Reminders Sent / Session Extended (Jobs Rescheduled)
+    CHECKED_IN --> OVERSTAY: Session End + Overstay Grace Elapsed
+    OVERSTAY --> SIMULATED_CALL: SSE Outbox Triggers Browser Incoming Call Overlay
+    SIMULATED_CALL --> CHECKED_IN: Valid Extension Clears Overstay State
+    CHECKED_IN --> COMPLETED: Gate Exit Checkout (Capacity Restored)
+    OVERSTAY --> COMPLETED: Late Exit Checkout (Cancels Pending Call)
+    CANCELLED --> [*]
+    NO_SHOW --> [*]
+    COMPLETED --> [*]
 ```
-
-*(Windows PowerShell: `$env:FIRESTORE_EMULATOR_HOST="127.0.0.1:8080"; node --test --test-concurrency=1 test/*.test.js`. Note that `test/brevoEmailAuth.test.js` expects LF line endings on `server/routes/auth.js`.)*
-
-### Postman API Collection
-An importable Postman collection is included in [ResourceHub_Postman_Collection.json](ResourceHub_Postman_Collection.json) for manual endpoint verification.
-
----
-
-## 7. API Documentation
-
-All routes are mounted under `/api` in [server/server.js](server/server.js).
-
-| Method | Endpoint | Purpose | Authentication | Expected Response |
-| :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/api/health` | Service health & liveness check | Public | `200 OK` JSON status |
-| `POST` | `/api/auth/login` | Email/password login returning JWT | Public | `200 OK` `{ token, user }` |
-| `POST` | `/api/auth/google` | Google Sign-In ID token verification | Public | `200 OK` `{ token, user }` |
-| `PATCH` | `/api/auth/users/:id/viva-access` | Grant or revoke individual Viva Mode access | `admin` | `200 OK` updated user + SSE event |
-| `GET` | `/api/items` | List and filter books & lab equipment | Public / Auth | `200 OK` array of items |
-| `POST` | `/api/items` | Create book or equipment record | `admin` / `lab_manager` | `201 Created` item record |
-| `POST` | `/api/reservations/borrow-book` | Borrow available book copy atomically | Authenticated | `201 Created` reservation |
-| `GET` | `/api/library/availability` | Query real-time seat availability | Authenticated | `200 OK` capacity snapshot |
-| `POST` | `/api/library/bookings` | Create Smart Library seat reservation | Authenticated | `201 Created` booking + QR pass |
-| `POST` | `/api/library/access/check-in` | Verify QR/Barcode/RFID pass at gate | `admin` / `lab_manager` | `200 OK` attendance check-in |
-| `GET` | `/api/analytics/overview` | Gemini-powered & verified analytics | `admin` / `lab_manager` | `200 OK` validated metrics & AI insights |
-| `GET` | `/api/notifications/stream` | Authenticated SSE stream (alerts & calls) | Authenticated | `200 OK` `text/event-stream` |
-| `POST` | `/api/assistant/chat` | Gemini AI assistant conversation turn | Authenticated | `200 OK` reply + optional action proposal |
 
 <details>
-<summary><strong>Safe JSON Request &amp; Response Examples (Placeholder Values Only)</strong></summary>
+<summary><strong>View 5 Additional Lifecycle Diagrams (Frontend-Backend, Auth, Gemini AI, Notifications & Cloud Deployment)</strong></summary>
 
-#### `POST /api/auth/login`
-```json
-// Request
-{
-  "email": "student@example.edu",
-  "password": "replace-with-user-password"
-}
-
-// Response (200 OK)
-{
-  "token": "<signed-jwt-bearer-token>",
-  "user": {
-    "id": "user-uuid",
-    "name": "Sample Student",
-    "email": "student@example.edu",
-    "role": "student",
-    "vivaModeAccess": true,
-    "mustChangePassword": false
-  }
-}
+#### 4.4 Frontend-to-Backend REST & SSE Synchronization
+```mermaid
+sequenceDiagram
+    participant UI as React Pages & Contexts
+    participant API as api.js (Axios + Interceptors)
+    participant Srv as Express Routes & RBAC
+    participant SSE as NotificationContext EventSource
+    UI->>API: HTTP Request (Authorization Bearer JWT + X-Idempotency-Key)
+    API->>Srv: Validate JWT + tokenVersion + RBAC role
+    Srv-->>API: Domain JSON or 4xx (Scanner errors do NOT force logout)
+    API-->>UI: State update
+    UI->>SSE: Connect /api/notifications/stream (Exponential backoff)
+    Srv-->>SSE: Push NOTIFICATION_CREATED / USER_PERMISSIONS_UPDATED / OVERSTAY_CALL
+    SSE-->>UI: Update AuthContext Viva state, Notification bell & Call Overlay
 ```
 
-#### `POST /api/library/bookings`
-```json
-// Request
-{
-  "date": "2026-12-10",
-  "startTime": "10:00",
-  "durationMinutes": 120
-}
+#### 4.5 Authentication, Forced Password Reset & Google Sign-In Flow
+```mermaid
+flowchart TD
+    Entry["/auth Login / Register / Google Popup"] --> Branch{"Auth Method"}
+    Branch -->|"Email + Password"| VerifyHash["Verify bcryptjs hash"]
+    VerifyHash --> TempCheck{"temporaryPasswordExpiresAt &\nmustChangePassword == true?"}
+    TempCheck -->|"Expired"| RejectTemp["403 TEMP_PASSWORD_EXPIRED"]
+    TempCheck -->|"Valid Temporary"| ForceReset["Issue Restricted Token → /change-password"]
+    TempCheck -->|"Verified Active"| IssueJWT["Mint 7d JWT (id, role, tokenVersion)"]
+    Branch -->|"Google Sign-In"| VerifyOAuth["firebaseAuth.verifyIdToken() on Backend"]
+    VerifyOAuth --> IssueJWT
+    ForceReset --> Rotate["Update Hash + Increment tokenVersion → Full Session"]
+```
 
-// Response (201 Created)
-{
-  "booking": {
-    "id": "booking-uuid",
-    "status": "CONFIRMED",
-    "bookingMode": "NORMAL",
-    "entryGraceMinutes": 15
-  },
-  "pass": {
-    "qrToken": "RH2.<signed-pass-payload>"
-  }
-}
+#### 4.6 Gemini AI Chatbot & Two-Step Confirmation Flow
+```mermaid
+sequenceDiagram
+    participant U as User (/assistant)
+    participant AI as assistantTools + Gemini (@google/genai)
+    participant Quota as quotaManager (ai_quota_state)
+    participant Act as actionConfirmationService
+    U->>AI: POST /api/assistant/chat ("Book 2 seats tomorrow 10 AM")
+    AI->>Quota: Check daily budget & RPM limits
+    AI->>AI: Call live policy/availability tools (DB read-only)
+    AI->>Act: Persist pending Action Proposal (UNCONFIRMED)
+    AI-->>U: Structured response + Confirm / Cancel Card
+    U->>Act: POST /api/assistant/actions/:id/confirm
+    Act->>Act: Execute atomic transaction cleanly & mark CONFIRMED
+```
+
+#### 4.7 Notification Outbox & Browser Simulated Call Pipeline
+```mermaid
+flowchart LR
+    Trig["Booking / Check-In / Scheduler / Fine"] --> Outbox["Enqueue Idempotent Event\n(notification_events / library_notification_events)"]
+    Outbox --> Claim["Worker Atomic Claim + Obsolete Suppression Check"]
+    Claim --> InApp["Deduplicated In-App Notification Record"]
+    Claim --> Email["Brevo HTTPS API (HTML-Escaped + Quota Guard)"]
+    Claim --> Push["Optional Encrypted FCM Token Push (AES-256-GCM)"]
+    InApp -->|"If overstay & voiceRemindersEnabled"| SSECall["Push SSE Call Alert → Web Audio Ringtone + Speech Synthesis"]
+```
+
+#### 4.8 Production Cloud Deployment & Monitoring Topology
+```mermaid
+flowchart TB
+    Dev["Developer Workstation\nGitHub (resourcehub-v2.0)"] -->|"Vercel Git / Deploy"| Vercel["Vercel CDN\nReact SPA (client/dist)"]
+    Dev -->|"Manual Controlled Deploy"| Render["Render Web Service (Node 20)\nExpress REST + SSE + Scheduler"]
+    Vercel -->|"VITE_API_URL HTTPS"| Render
+    Render -->|"Mongoose Pool"| Atlas["MongoDB Atlas (Cluster0 / resourcehub)"]
+    Render -->|"Quota-Aware Batch Sync"| Firebase["Firebase Project (resourcehub-9ebef)\nAuth + Firestore Secondary"]
+    Render -->|"HTTPS API"| Ext["Google Gemini API & Brevo Email API"]
+    Uptime["UptimeRobot Monitor"] -->|"Periodic GET /api/health"| Render
 ```
 
 </details>
 
 ---
 
-## 8. Installation and Local Setup
+## 5. Technology Stack
 
-### Prerequisites
-- **Node.js `20.x`** (or compatible LTS/current Node.js runtime) and `npm`
-- **Firebase Project** with Cloud Firestore enabled and service account JSON (`./firebase-service-account.json`)
-- **MongoDB Atlas** cluster URI (`resourcehub` database)
-- **Google Gemini API Key** and **Brevo API Key**
+Verified directly against [package.json](package.json) and [client/package.json](client/package.json):
 
-### Setup & Run Commands
+| Layer | Technology | Manifest Range | Purpose |
+| :--- | :--- | :--- | :--- |
+| **Frontend UI** | `react`, `react-dom`, `react-router-dom` | `^18.3.1`, `^6.28.1` | SPA interface, lazy routes, role guards |
+| **Styling & WebGL** | `tailwindcss`, `three` | `^3.4.17`, `^0.187.0` | Dark-first styling, glassmorphism, `ColorBends` shader |
+| **Bundler & Charts** | `vite`, `chart.js`, `lucide-react` | `^5.4.11`, `^4.4.7`, `^0.473.0` | Production build & Admin analytics charts |
+| **Pass & Scanning** | `@zxing/browser`, `qrcode`, `jsbarcode` | `^0.2.1`, `^1.5.4`, `^3.12.3` | Camera scanner, QR & Code 128 generation |
+| **HTTP Client & OAuth** | `axios`, `firebase` (Web SDK) | `^1.7.9`, `^11.2.0` | Bearer REST client & Google Sign-In popup |
+| **Backend Runtime** | `node` (`20.x`), `express`, `cors`, `multer` | `20.x`, `^4.19.2`, `^2.8.6`, `^2.4.0` | REST + SSE server, CORS & bulk file uploads |
+| **Databases** | `mongoose` (Primary), `firebase-admin` (Secondary + Auth) | `^9.11.4`, `^13.5.0` | Atlas ACID transactions, `MirrorDocument`, Firestore sync |
+| **AI & Email** | `@google/genai`, `Brevo HTTPS`, (`resend` / `nodemailer`) | `^3.7.0` | Gemini assistant/analytics & transactional emails |
+| **Security & Auth** | `jsonwebtoken`, `bcryptjs` | `^9.0.2`, `^2.4.3` | `tokenVersion` JWTs, password hashing & QR pass signing |
+| **Testing** | `jest`, `@testing-library/react`, `node:test` | `^30.5.2`, `^16.3.3` | UI component, auth/RBAC & integration test suites |
+
+---
+
+## 6. Getting Started
+
+> Always configure `.env` against a **local Firestore Emulator** or an **isolated development database**—never point local runs at production `resourcehub` MongoDB or `resourcehub-9ebef` Firestore.
 
 ```bash
-# 1. Clone the repository (resourcehub-v2.0 branch)
+# 1. Clone the active ResourceHub 2.0 branch
 git clone -b resourcehub-v2.0 https://github.com/Sarthak003khurana/ResourceHub.git
 cd ResourceHub
 
@@ -375,111 +301,125 @@ cd ResourceHub
 npm ci
 npm --prefix client ci
 
-# 3. Configure environment files from templates
+# 3. Copy environment templates and insert local/placeholder keys
 cp .env.example .env
 cp client/.env.example client/.env
-```
 
-<details>
-<summary><strong>Required Environment Variables (Placeholders Only)</strong></summary>
-
-```env
-# Root .env (Backend)
-NODE_ENV=development
-PORT=5000
-CORS_ORIGIN=http://localhost:5173
-APP_LOGIN_URL=http://localhost:5173
-
-JWT_SECRET=replace-with-strong-random-jwt-secret
-PASS_SIGNING_SECRET=optional-separate-qr-signing-secret
-FCM_TOKEN_ENCRYPTION_KEY=optional-32-char-device-encryption-key
-
-FIREBASE_PROJECT_ID=your-firebase-project-id
-FIREBASE_SERVICE_ACCOUNT_PATH=./firebase-service-account.json
-# Production (Render): FIREBASE_SERVICE_ACCOUNT={"type":"service_account",...}
-
-MONGODB_URI=mongodb+srv://<username>:<password>@<cluster>.mongodb.net/resourcehub
-
-EMAIL_PROVIDER=brevo
-BREVO_API_KEY=replace-with-brevo-api-key
-EMAIL_FROM=verified-sender@example.com
-
-AI_PROVIDER=gemini
-GEMINI_API_KEY=replace-with-gemini-api-key
-```
-
-```env
-# client/.env (Frontend)
-VITE_API_URL=
-# Production (Vercel): VITE_API_URL=https://resourcehub-batr.onrender.com
-```
-
-</details>
-
-```bash
-# 4. Run frontend and backend concurrently in development
+# 4. Run frontend and backend concurrently (Vite :5173 -> Express :5000)
 npm run dev
 
-# 5. Build frontend for production
+# 5. Build the production SPA bundle
 npm run build
 ```
 
+For Windows PowerShell emulator setup, Viva seed scripts, and complete variable tables, see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
 ---
 
-## 9. Deployment Architecture
+## 7. REST & SSE API Overview
 
-| Component | Platform | Configuration & Operational Notes |
+All backend route modules are mounted in [server/server.js](server/server.js) under `/api/*`. Full schemas, payloads, idempotency rules, and RBAC matrices are documented in [docs/API_REFERENCE.md](docs/API_REFERENCE.md), and an importable workspace file is provided in [ResourceHub_Postman_Collection.json](ResourceHub_Postman_Collection.json).
+
+| Module Prefix | Route Group | Key Capabilities |
 | :--- | :--- | :--- |
-| **Frontend SPA** | **Vercel** | Built from `client` (`npm run build` → `client/dist`); [vercel.json](vercel.json) rewrites all routes to `/index.html`; `VITE_API_URL` targets the Render backend. |
-| **Backend API** | **Render** | Node.js `20.x` service (`npm ci` + `npm start`); `NODE_ENV=production`, `CORS_ORIGIN`, `FIREBASE_SERVICE_ACCOUNT`, `MONGODB_URI`, Gemini, and Brevo variables configured. |
-| **Primary DB** | **MongoDB Atlas** | `DB_PRIMARY=mongodb` connected to `resourcehub` database with Mongoose ACID transactions and compound indexes. |
-| **Secondary DB & Auth** | **Firebase Firestore & Auth** | `DB_SECONDARY=firestore` with quota-aware `SyncJournal` batch sync; Firebase Auth retained for Google Sign-In. |
-
-> **Free-Tier & Operational Caveats**:
-> - Free-tier Render services spin down after inactivity, causing cold-start latency and pausing in-process scheduler timers and SSE streams while asleep; uninterrupted background reminders and simulated overstay calls require an always-running backend instance.
-> - External providers (Firestore, Google Gemini, Brevo) are subject to configured daily quotas and rate limits.
-> - Production dependency audits report **0 critical** vulnerabilities (`npm audit --omit=dev`); remaining non-blocking high/moderate findings (`nodemailer`, `@grpc/grpc-js` via `firebase` web SDK, `react-router-dom@6`) are documented with configuration assumptions in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+| `/api/health` | Liveness Probe | Service health and runtime timestamp (`GET /api/health`) |
+| `/api/auth` | Authentication & Users | Login, register, Google OAuth verification, password rotation, Viva toggle (`PATCH /users/:id/viva-access`) |
+| `/api/items` | Catalog Inventory | Filter items, ISBN Open Library lookup, CSV export, bulk CSV/JSON import |
+| `/api/circulation` | Staff Counter Desk | Patron lookup, copy barcode registration, issue & condition-checked return |
+| `/api/reservations` & `/api/waitlist` | Resource Loans & Queueing | Atomic book borrowing, 14-day equipment schedule/conflict checks, weighted priority waitlist |
+| `/api/fines` | Penalty Ledger | Fetch unpaid/paid fines and record online/admin settlement |
+| `/api/library` | Smart Library, Gates & RFID | Interval seat availability, booking, signed QR/barcode passes, RFID cards, walk-ins, live occupancy, analytics, CSV reports |
+| `/api/notifications` | Alerts, SSE & Calls | Authenticated SSE `/stream`, inbox CRUD, channel preferences, encrypted devices, simulated call response |
+| `/api/assistant` & `/api/analytics` | Gemini AI Platform | Conversational booking proposals, two-step confirmation, verified System Analytics KPI overview |
+| `/api/admin/database` & `/api/mongo-demo` | Failover & Sync | Database routing status (`NORMAL` / `DEGRADED_*` / `BLOCKED`), journal sync, controlled failover/failback |
 
 ---
 
-## 10. Project Documentation
+## 8. Automated Testing & Quality Assurance
 
-| Document | Description | Status |
+| Runner | Scope | Command | Status / Notes |
+| :--- | :--- | :--- | :--- |
+| **Jest (`jest/Login.test.jsx`)** | 5 Login page functional scenarios (`TC-01`–`TC-05`) | `npm run test:login` | **5 / 5 passed** (isolated mocked API) |
+| **Jest (`jest/authBackend.test.js`)** | Real `bcryptjs` hashing, `tokenVersion` revocation & RBAC | `npm run test:jest` | **8 / 8 passed** total across 2 Jest suites |
+| **Node.js Runner (`test/*.test.js`)** | 41 backend/service/failover suites (`182` tests) | `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 node --test --test-concurrency=1 test/*.test.js` | **182 tests** across 41 suites (**181 / 182 passed** in `2026-12-10` verification; 1 time/repository assertion in `test/stage3bRapidSession.test.js:180` documented honestly in [docs/TESTING.md](docs/TESTING.md)) |
+| **Production Build** | Vite SPA bundle verification | `npm run build` | Verified clean production bundle |
+
+- Dedicated Jest React UI suites for Smart Library and Book Management pages remain **planned** work (their backend/integration flows are covered in `test/*.test.js`). See [docs/TESTING.md](docs/TESTING.md) and [docs/JEST_TESTING.md](docs/JEST_TESTING.md).
+
+---
+
+## 9. Deployment & Monitoring
+
+| Component | Service | Production Configuration Highlights |
 | :--- | :--- | :--- |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Complete system architecture, ERDs, failover & ResourceHub 2.0 addendum | Available |
-| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Vercel + Render deployment guide, env vars, CORS, IP & sleep notes | Available |
-| [docs/JEST_TESTING.md](docs/JEST_TESTING.md) | Jest + RTL testing guide, 5 Login TCs & viva failure demonstration | Available |
-| [ResourceHub_Postman_Collection.json](ResourceHub_Postman_Collection.json) | Importable Postman API test collection | Available |
-| Final Project Report & Presentation (PPT) | Academic evaluation report & slide deck | Pending GitHub commit (`Documentation/` contains local PDF draft) |
+| **Frontend SPA** | **Vercel** | Built from `client/` (`client/dist`) with SPA rewrites ([vercel.json](vercel.json)); `VITE_API_URL` targets Render backend. |
+| **Backend API** | **Render** | Node.js `20.x` (`npm start` → `node server/server.js`) with `NODE_ENV=production`, `DB_PRIMARY=mongodb`, `CORS_ORIGIN`, `FIREBASE_SERVICE_ACCOUNT`, Gemini & Brevo keys. |
+| **Primary Database** | **MongoDB Atlas (`resourcehub`)** | Authoritative read/write owner with Mongoose ACID transactions and persistent `RouterState` / `SyncJournal`. |
+| **Secondary & OAuth** | **Firebase (`resourcehub-9ebef`)** | Quota-aware Firestore replication (`DB_SECONDARY=firestore`, `firestore.rules` locked to Admin SDK) + Firebase Auth Google Sign-In. |
+| **Monitoring** | **UptimeRobot** | External HTTP health checks against `GET /api/health`. |
+
+> **Operational & Free-Tier Caveats:** Free-tier Render web services spin down after inactivity, pausing in-process scheduler jobs (`librarySchedulerService`, `notificationDeliveryService`) and closing active browser SSE connections while asleep. Uninterrupted automated reminders and simulated overstay calls require an always-running backend process. Production dependency audits (`npm audit --omit=dev`) report **0 critical** vulnerabilities; remaining non-blocking findings and mitigations are documented in [docs/SECURITY_OVERVIEW.md](docs/SECURITY_OVERVIEW.md) and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ---
 
-## 11. Team and Module Responsibilities
+## 10. Repository Structure & Documentation
+
+```text
+library-management-system/
+├── .github/                  # CI workflow, CodeQL analysis, Dependabot, CODEOWNERS & issue/PR forms
+├── client/                   # React 18 + Vite 5 + Tailwind 3 + Three.js ColorBends SPA
+│   └── src/
+│       ├── components/       # UI widgets, QR/barcode viewers, SimulatedCallOverlay, GlobalBackground
+│       ├── context/          # AuthContext, NotificationContext (SSE), ToastContext
+│       ├── layouts/          # AppLayout with fixed sidebar
+│       └── pages/            # Student views + admin/ operational consoles
+├── docs/                     # Complete technical documentation hub & SVG/PNG branding assets
+│   ├── assets/               # Hero SVG & 1280x640 GitHub Social Preview SVG/PNG
+│   ├── screenshots/          # Screenshot checklist & capture instructions
+│   └── *.md                  # Architecture, API, DB, Testing, Security, Recovery, Troubleshooting, Roadmap, FAQ
+├── jest/                     # Jest UI & isolated backend auth tests (Login.test.jsx, authBackend.test.js)
+├── server/                   # Express 4 REST + SSE backend
+│   ├── middleware/           # Auth (JWT + tokenVersion), RBAC, rate limiters, logger, errorHandler
+│   ├── models/               # Mongoose schemas (Book, MirrorDocument, SyncJournal, RouterState, AuditLog)
+│   ├── routes/               # 12 API route modules under /api/*
+│   ├── scripts/              # Resumable Firebase/Mongo migration script
+│   ├── services/             # Smart library, circulation, AI orchestrator/analytics, notifications, sync
+│   └── utils/                # Brevo email adapter, Gemini client, Firestore quota guard, date/QR helpers
+├── test/                     # 41 Node.js backend, security & failover test suites
+├── ARCHITECTURE.md           # Full engineering manual & ERDs
+├── CHANGELOG.md              # Verified Git commit & tag release history
+├── CODE_OF_CONDUCT.md        # Community expectations & reporting
+├── CONTRIBUTING.md           # Branch workflow, commits & verification gates
+├── LICENSE                   # Proprietary license (All Rights Reserved — 2026)
+├── SECURITY.md               # Private vulnerability reporting policy & audit notes
+├── SUPPORT.md                # Evaluation assistance & bug reporting guide
+└── THIRD_PARTY_NOTICES.md    # Open-source dependency license summary
+```
+
+Browse every guide from **[docs/README.md](docs/README.md)**.
+
+---
+
+## 11. Product Roadmap
+
+- **Implemented in ResourceHub 2.0:** 2,500-seat Smart Library, Dual-Gate Viva Mode, signed QR/Barcode/RFID verification, Gemini two-step booking & verified AI analytics, real-time SSE + simulated browser calls, Brevo transactional emails, MongoDB Atlas primary cutover with quota-aware Firestore sync, Dark Mode flash-prevention theme, and full CI/security governance.
+- **Short-Term Planned:** Dedicated React Testing Library (`jest/*.test.jsx`) component suites for Smart Library and Book Management pages, student-facing demand analytics, Redis/BullMQ external job queue durability, and anonymized UI screenshot captures.
+- **Unimplemented Long-Term Vision:** Physical RFID/IoT turnstiles, native iOS/Android apps, carrier/VoIP phone call integration, UMS/ERP SSO sync, and payment gateway settlement.
+
+Full milestone breakdown: [docs/ROADMAP.md](docs/ROADMAP.md).
+
+---
+
+## 12. Governance, Contributors & License
 
 **Institution:** Chitkara University &nbsp;|&nbsp; **Faculty Evaluator:** Dr. Ravinder Kumar
 
-| Team Member | Assigned Modules & Responsibilities | Verified Completed Contributions |
-| :--- | :--- | :--- |
-| **Sarthak Khurana** *(Project Lead, Backend & AI)* | Backend development & REST APIs, system architecture, Firebase & MongoDB integration, Gemini chatbot & AI analytics, scheduler & simulated calls, deployment | Implemented full-stack ResourceHub 2.0 architecture, **5/5** Login page Jest tests, **3/3** backend auth Jest tests, **176/176** Node.js tests, security patching, and Vercel/Render deployment |
-| **Sahilpreet Singh** *(Smart Library & Authentication)* | Authentication, Smart Library & seat booking, QR/barcode/RFID verification, attendance & Viva Mode | Contributed to authentication, Smart Library, and verification workflows *(Smart Library Jest UI suite: planned until verified)* |
-| **Shivani Jindal** *(Resource Management & Documentation)* | Book & equipment management, borrowing & returning, fines & announcements, project documentation | Contributed to book/equipment UI, circulation workflows, and documentation *(Book Management Jest UI suite: planned until verified)* |
+| Contributor | Role & Verified Contributions |
+| :--- | :--- |
+| **Sarthak Khurana (`@Sarthak003khurana`)** | Repository Maintainer, System Architecture, MongoDB/Firestore Primary Migration & Failover, Gemini AI Assistant & Verified Analytics, Scheduler/SSE/Simulated Calls, Brevo Adapter, Jest Login/Auth Suites & Production Deployment |
+| **Sahilpreet Singh Sidhu** | Early Smart Library, Authentication Modules & Root Documentation Contributions *(verified in Git history)* |
+| **Shivani Jindal** | Frontend Resource/Catalog Views, Initial React Components & [Resource Management Guide](docs/RESOURCE_MANAGEMENT.md) *(verified in Git history)* |
 
----
+### Copyright & License Notice
 
-## 12. Future Roadmap
-
-### Implemented (ResourceHub 2.0)
-- [x] 2,500-seat Smart Library with interval availability, QR/Barcode/RFID gate verification, and Viva Mode
-- [x] Google Gemini AI chatbot (two-step confirmation) and verified administrative AI analytics
-- [x] Real-time SSE notifications and browser-based simulated incoming overstay voice calls
-- [x] Cloud Firestore primary + MongoDB Atlas secondary synchronization and controlled failover
-- [x] 184/184 verified automated tests (Jest + Node.js) and Vercel + Render production deployment
-
-### Planned Improvements
-- [ ] **Student-Facing AI Analytics**: Peak-hour trend analysis and less-crowded visiting-time recommendations for students
-- [ ] **Dedicated Mobile Applications**: Native Android and iOS apps for reservations, digital passes, and push alerts
-- [ ] **Real-Time Mobile Voice Call Alerts**: Carrier/VoIP-based mobile voice call reminders for session expiry and checkout, replacing browser-based simulated calls
-- [ ] **Physical RFID & IoT Gate Integration**: Hardware turnstile and RFID reader integration at physical library entrances
-- [ ] **Advanced AI Resource Recommendations**: Personalized academic book and lab equipment suggestions based on course history
-- [ ] **University Management System (UMS) Integration**: Direct SSO and student roster synchronization with institutional ERP/UMS systems
-- [ ] **Production Scalability & Monitoring**: External persistent job queues, telemetry dashboards, and high-availability worker scaling
+ResourceHub 2.0 is proprietary software governed by **[LICENSE](LICENSE)** (**Copyright © 2026 — All Rights Reserved**). Original copyright attribution recognizes the verified contributors above pending formal written contributor IP ownership confirmation. Public GitHub visibility and platform-native viewing/forking under GitHub Terms of Service are provided strictly for academic evaluation and portfolio review and do **not** authorize copying, modification, redistribution, or production deployment without prior written consent. Open-source dependencies remain governed by their respective licenses listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

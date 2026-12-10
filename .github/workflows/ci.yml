@@ -1,0 +1,131 @@
+name: ResourceHub CI
+
+on:
+  push:
+    branches: ["resourcehub-v2.0", "main"]
+  pull_request:
+    branches: ["resourcehub-v2.0", "main"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hygiene-and-config:
+    name: Config, Secrets & Hygiene Checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20.x"
+
+      - name: Verify no forbidden secret files are tracked
+        run: |
+          if git ls-files | grep -E '^(\.env(\..*)?$|client/\.env(\..*)?$|firebase-service-account.*\.json$|.*firebase-adminsdk.*\.json$|server/data/backups/)'; then
+            echo "ERROR: Sensitive environment, service-account, or backup files are tracked in Git."
+            exit 1
+          fi
+          echo "Tracked-file secret check passed."
+
+      - name: Validate JSON configuration and Postman manifests
+        run: |
+          node -e '
+            const fs = require("fs");
+            const files = [
+              "package.json",
+              "client/package.json",
+              "vercel.json",
+              "firebase.json",
+              "firestore.indexes.json",
+              "ResourceHub_Postman_Collection.json"
+            ];
+            for (const f of files) {
+              JSON.parse(fs.readFileSync(f, "utf8"));
+              console.log("Valid JSON:", f);
+            }
+          '
+
+      - name: Verify LF line endings on auth route contract
+        run: |
+          node -e '
+            const fs = require("fs");
+            const raw = fs.readFileSync("server/routes/auth.js", "utf8");
+            if (raw.includes("\r\n")) {
+              console.error("ERROR: CRLF line endings detected in server/routes/auth.js");
+              process.exit(1);
+            }
+            console.log("LF line ending check passed on server/routes/auth.js");
+          '
+
+  frontend-jest-and-build:
+    name: Jest Suite & Vite Production Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20.x"
+          cache: "npm"
+          cache-dependency-path: |
+            package-lock.json
+            client/package-lock.json
+
+      - name: Install root dependencies
+        run: npm ci
+
+      - name: Install client dependencies
+        run: npm --prefix client ci
+
+      - name: Run Jest UI & Auth/RBAC test suite
+        env:
+          NODE_ENV: test
+          JWT_SECRET: ci-synthetic-jwt-secret-placeholder-not-for-prod
+          QR_TOKEN_SECRET: ci-synthetic-qr-secret-placeholder-not-for-prod
+          FCM_TOKEN_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef
+        run: npm run test:jest
+
+      - name: Build production frontend SPA
+        env:
+          VITE_API_URL: ""
+        run: npm run build
+
+  backend-node-tests:
+    name: Node.js Backend Test Suite (Isolated)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20.x"
+          cache: "npm"
+          cache-dependency-path: |
+            package-lock.json
+            client/package-lock.json
+
+      - name: Install dependencies cleanly
+        run: npm ci && npm --prefix client ci
+
+      - name: Run Node.js backend & regression suites (isolated emulator env)
+        env:
+          NODE_ENV: test
+          FIRESTORE_EMULATOR_HOST: 127.0.0.1:8080
+          FIREBASE_PROJECT_ID: resourcehub-ci-local
+          JWT_SECRET: ci-synthetic-jwt-secret-placeholder-not-for-prod
+          QR_TOKEN_SECRET: ci-synthetic-qr-secret-placeholder-not-for-prod
+          FCM_TOKEN_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef
+          DB_PRIMARY: firestore
+          DB_FAILOVER_ENABLED: "false"
+        run: node --test --test-concurrency=1 test/*.test.js

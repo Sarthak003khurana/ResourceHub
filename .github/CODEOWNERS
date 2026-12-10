@@ -1,0 +1,26 @@
+# ==============================================================================
+# CODEOWNERS — ResourceHub 2.0 Suggested Reviewer Mapping
+# Note: CODEOWNERS defines automatic review routing when PRs are opened.
+# It does NOT enforce branch protection or restrict collaborator push rights
+# unless "Require review from Code Owners" is enabled in GitHub Branch Settings.
+# ==============================================================================
+
+# Default repository maintainer
+*                               @Sarthak003khurana
+
+# Backend services, routing, security, and scripts
+/server/                        @Sarthak003khurana
+/test/                          @Sarthak003khurana
+
+# Frontend SPA, UI components, and Jest UI tests
+/client/                        @Sarthak003khurana
+/jest/                          @Sarthak003khurana
+
+# Documentation, architecture, and brand assets
+/docs/                          @Sarthak003khurana
+README.md                       @Sarthak003khurana
+ARCHITECTURE.md                 @Sarthak003khurana
+LICENSE                         @Sarthak003khurana
+
+# CI/CD, security policies, and governance configuration
+/.github/                       @Sarthak003khurana

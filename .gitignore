@@ -1,18 +1,39 @@
+# Dependencies
 node_modules/
-server/data/db.json
+client/node_modules/
+
+# Environment & Secrets
 .env
-.env*.local
+.env.*
+!.env.example
 client/.env
-client/.env*.local
+client/.env.*
+!client/.env.example
 firebase-service-account.json
 firebase-service-account*.json
 *firebase-adminsdk*.json
-migration-checkpoint*.json
+
+# Local Database State, Backups & Reports
+server/data/db.json
 server/data/backups/
-firebase-debug.log
-firestore-debug.log
-client_vanilla_backup/
+migration-checkpoint*.json
+
+# Build & Test Outputs
 client/dist/
 dist/
 coverage/
+.vercel/
+
+# Logs & Runtime Debug Artifacts
+firebase-debug.log
+firestore-debug.log
+npm-debug.log*
+*.log
+
+# Legacy / Study Backups
+client_vanilla_backup/
 VIVA_STUDY_GUIDE.md
+
+# OS / Editor Files
+.DS_Store
+Thumbs.db

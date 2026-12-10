@@ -1,0 +1,56 @@
+name: Feature Request
+description: Propose a new capability or refinement for ResourceHub 2.0
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Suggest an improvement or roadmap feature for **ResourceHub 2.0**. Note that submitted proposals and accepted changes remain governed by [LICENSE](https://github.com/Sarthak003khurana/ResourceHub/blob/resourcehub-v2.0/LICENSE) and [CONTRIBUTING.md](https://github.com/Sarthak003khurana/ResourceHub/blob/resourcehub-v2.0/CONTRIBUTING.md).
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Target Module
+      options:
+        - Smart Library & Seat Analytics
+        - Books, Equipment & Circulation
+        - Gemini AI Assistant & Analytics
+        - Real-Time Notifications & Alerts
+        - Mobile / Physical Hardware Integration
+        - Developer Experience & Testing
+        - Documentation
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem Statement
+      description: What operational or academic workflow bottleneck does this address?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Design
+      description: Describe desired API, UI behavior, RBAC scope, or schema impact.
+    validations:
+      required: true
+
+  - type: textarea
+    id: caveats
+    attributes:
+      label: Compatibility, Database & Free-Tier Considerations
+      description: Note any quota, MongoDB/Firestore sync, or privacy constraints.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Confirmation
+      options:
+        - label: I checked README.md Roadmap and docs/ROADMAP.md for existing coverage.
+          required: true
+        - label: My proposal includes zero secrets or confidential institutional data.
+          required: true

@@ -1,0 +1,82 @@
+<svg width="1280" height="640" viewBox="0 0 1280 640" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ResourceHub 2.0 GitHub Social Preview">
+  <defs>
+    <linearGradient id="spBg" x1="0" y1="0" x2="1280" y2="640" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#05060F"/>
+      <stop offset="52%" stop-color="#0D0A22"/>
+      <stop offset="100%" stop-color="#040712"/>
+    </linearGradient>
+    <radialGradient id="spGlowLeft" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(280 220) rotate(20) scale(460 320)">
+      <stop offset="0%" stop-color="#7C3AED" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#7C3AED" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="spGlowRight" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1010 430) rotate(-18) scale(460 320)">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="spTitle" x1="200" y1="180" x2="1080" y2="290" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="50%" stop-color="#C4B5FD"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <pattern id="spGrid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M 48 0 L 0 0 0 48" fill="none" stroke="#8B5CF6" stroke-opacity="0.075" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <rect width="1280" height="640" fill="url(#spBg)"/>
+  <rect width="1280" height="640" fill="url(#spGrid)"/>
+  <rect width="1280" height="640" fill="url(#spGlowLeft)"/>
+  <rect width="1280" height="640" fill="url(#spGlowRight)"/>
+
+  <!-- Inner Glass Frame -->
+  <rect x="44" y="44" width="1192" height="552" rx="28" fill="#0B0B1E" fill-opacity="0.62" stroke="#8B5CF6" stroke-opacity="0.3" stroke-width="1.5"/>
+
+  <!-- Emblem + Brand Header -->
+  <rect x="96" y="96" width="54" height="54" rx="14" fill="#4F46E5"/>
+  <text x="123" y="133" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="30" font-weight="800">R</text>
+  <text x="168" y="120" fill="#E2E8F0" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="22" font-weight="700" letter-spacing="0.4">ResourceHub 2.0</text>
+  <text x="168" y="144" fill="#94A3B8" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="14" font-weight="500">Sarthak003khurana/ResourceHub • resourcehub-v2.0</text>
+
+  <!-- Right Top Pill -->
+  <rect x="936" y="104" width="248" height="38" rx="19" fill="#17133B" stroke="#A855F7" stroke-opacity="0.5"/>
+  <circle cx="960" cy="123" r="5" fill="#10B981"/>
+  <text x="1070" y="128" text-anchor="middle" fill="#E9D5FF" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="13" font-weight="600" letter-spacing="0.8">PRODUCTION ARCHITECTURE</text>
+
+  <!-- Hero Heading -->
+  <text x="96" y="250" fill="url(#spTitle)" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="62" font-weight="800" letter-spacing="0.5">
+    Smart Library &amp; Academic
+  </text>
+  <text x="96" y="322" fill="url(#spTitle)" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="62" font-weight="800" letter-spacing="0.5">
+    Resource Operating Platform
+  </text>
+
+  <text x="96" y="378" fill="#CBD5E1" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="22" font-weight="400">
+    2,500-seat interval reservations, atomic circulation, Google Gemini assistant &amp; verified analytics,
+  </text>
+  <text x="96" y="410" fill="#CBD5E1" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="22" font-weight="400">
+    signed QR/Barcode/RFID verification, SSE voice alerts, and MongoDB-primary resilience.
+  </text>
+
+  <!-- Bottom 4 Architecture Metric Cards -->
+  <g font-family="Segoe UI, Inter, system-ui, sans-serif">
+    <rect x="96" y="458" width="256" height="96" rx="16" fill="#12102C" stroke="#7C3AED" stroke-opacity="0.45"/>
+    <text x="118" y="492" fill="#A78BFA" font-size="13" font-weight="700" letter-spacing="1">CAPACITY ENGINE</text>
+    <text x="118" y="524" fill="#F8FAFC" font-size="22" font-weight="700">2,500 Seats</text>
+    <text x="118" y="544" fill="#94A3B8" font-size="12">ACID interval reservations &amp; Viva Mode</text>
+
+    <rect x="376" y="458" width="256" height="96" rx="16" fill="#12102C" stroke="#38BDF8" stroke-opacity="0.45"/>
+    <text x="398" y="492" fill="#7DD3FC" font-size="13" font-weight="700" letter-spacing="1">PRIMARY DATABASE</text>
+    <text x="398" y="524" fill="#F8FAFC" font-size="22" font-weight="700">MongoDB Atlas</text>
+    <text x="398" y="544" fill="#94A3B8" font-size="12">+ Quota-aware Firestore SyncJournal</text>
+
+    <rect x="656" y="458" width="256" height="96" rx="16" fill="#12102C" stroke="#D946EF" stroke-opacity="0.45"/>
+    <text x="678" y="492" fill="#F0ABFC" font-size="13" font-weight="700" letter-spacing="1">INTELLIGENCE</text>
+    <text x="678" y="524" fill="#F8FAFC" font-size="22" font-weight="700">Gemini AI</text>
+    <text x="678" y="544" fill="#94A3B8" font-size="12">2-step bookings &amp; verified analytics</text>
+
+    <rect x="936" y="458" width="248" height="96" rx="16" fill="#12102C" stroke="#10B981" stroke-opacity="0.45"/>
+    <text x="958" y="492" fill="#6EE7B7" font-size="13" font-weight="700" letter-spacing="1">STACK &amp; CLOUD</text>
+    <text x="958" y="524" fill="#F8FAFC" font-size="22" font-weight="700">React 18 + Node 20</text>
+    <text x="958" y="544" fill="#94A3B8" font-size="12">Vercel SPA • Render API • Brevo</text>
+  </g>
+</svg>

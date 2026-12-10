@@ -1,0 +1,86 @@
+name: Bug Report
+description: Report a reproducible defect or unexpected behavior in ResourceHub 2.0
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for helping improve **ResourceHub 2.0**. Please check [TROUBLESHOOTING.md](https://github.com/Sarthak003khurana/ResourceHub/blob/resourcehub-v2.0/docs/TROUBLESHOOTING.md) first, and **never include passwords, JWTs, `.env` secrets, API keys, service account JSONs, or personal PII**.
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected Module
+      description: Select the primary subsystem where the issue occurs.
+      options:
+        - Smart Library / Seat Booking
+        - Viva Mode / Rapid Session Testing
+        - QR / Barcode / RFID Gate Scanner
+        - Notifications & Simulated Voice Calls
+        - Books / Equipment / Circulation / Fines
+        - Authentication / RBAC / User Management
+        - Gemini AI Chatbot / Verified Analytics
+        - Database Routing / MongoDB Primary / Firestore Sync
+        - Frontend UI / Dark Theme / Production Build
+        - Documentation / CI / Tooling
+    validations:
+      required: true
+
+  - type: input
+    id: route
+    attributes:
+      label: Route or API Endpoint
+      description: Affected frontend route or REST endpoint (if applicable).
+      placeholder: "e.g., /library or POST /api/library/bookings"
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Bug Description
+      description: Clear explanation of the bug and what you expected instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction Steps
+      description: Minimal numbered steps to reproduce the issue locally or in isolated staging.
+      value: |
+        1. Start local emulator / isolated backend and frontend
+        2. Navigate to '...'
+        3. Perform action '...'
+        4. Observe error '...'
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment Details
+      description: Runtime versions and active DB routing mode.
+      placeholder: |
+        - OS: Windows 11 / Ubuntu 22.04
+        - Node.js: v20.x
+        - Branch / Commit: resourcehub-v2.0 (<short-sha>)
+        - DB_PRIMARY: mongodb (or local emulator)
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized Logs or Tracebacks
+      description: Redact any emails, IDs, bearer tokens, URIs, and keys before pasting.
+      render: shell
+
+  - type: checkboxes
+    id: terms
+    attributes:
+      label: Safety & Privacy Confirmation
+      options:
+        - label: I removed all API keys, secrets, tokens, and personal PII from this report.
+          required: true
+        - label: This is NOT an unpatched security vulnerability (use Security Advisories instead).
+          required: true
