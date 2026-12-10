@@ -32,6 +32,16 @@ const mongoDemoRoutes = require('./routes/mongoDemo');
 
 const app = express();
 
+// Behind Render's proxy, req.ip is the proxy address unless Express trusts it.
+// Without this, every client shares one rate-limit bucket (auth + gate scanner).
+// TRUST_PROXY overrides the hop count; production defaults to 1 hop.
+const trustProxyHops = process.env.TRUST_PROXY !== undefined
+  ? Number(process.env.TRUST_PROXY)
+  : (process.env.NODE_ENV === 'production' ? 1 : 0);
+if (trustProxyHops > 0) {
+  app.set('trust proxy', trustProxyHops);
+}
+
 // Initialize MongoDB Atlas connection if MONGODB_URI is configured
 initMongoDB().then(async (status) => {
   if (status && status.isConnected) {
