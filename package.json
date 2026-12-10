@@ -27,7 +27,7 @@
     "cors": "^2.8.6",
     "dotenv": "^16.4.7",
     "express": "^4.19.2",
-    "firebase": "^12.17.1",
+    "firebase": "^13.5.0",
     "firebase-admin": "^13.5.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^9.11.4",
