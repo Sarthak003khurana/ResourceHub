@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@zxing/browser": "^0.2.1",
-    "axios": "^1.7.9",
+    "axios": "^1.22.0",
     "chart.js": "^4.4.7",
     "firebase": "^11.2.0",
     "jsbarcode": "^3.12.3",
